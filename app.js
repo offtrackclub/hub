@@ -149,7 +149,7 @@
         data.idees.unshift({ id: id, texte: String(b.texte).trim(), prenom: String(b.prenom || '').trim(), votes: 0, date: isoToShort(todayIso()) });
         return { id: id };
       case 'vote':
-        data.idees.forEach(function (i) { if (i.id === b.id) i.votes++; }); return {};
+        return {}; // le +1 est déjà affiché par le clic (affichage immédiat)
       case 'help':
         n = need(b.prenom);
         data.todo.taches.forEach(function (t) { if (t.tache === b.tache && !hasName(t.aide, n)) t.aide.push(n); }); return {};
@@ -391,7 +391,7 @@
     if (done.length) {
       html += '<div class="card line" style="margin-top:6px"><span class="label">Déjà bouclés · ' + done.length + '</span>' +
         done.map(function (s) {
-          return '<a href="#/sujet/' + encodeURIComponent(s.id) + '" class="small muted" style="text-decoration:line-through">' + esc(s.titre) + '</a>';
+          return '<a href="#/sujet/' + encodeURIComponent(s.id) + '" class="small muted donelink">' + esc(s.titre) + '</a>';
         }).join('') + '</div>';
     }
     if (!html) {
@@ -406,7 +406,7 @@
 
   function viewSujet(id) {
     var s = data.sujets.filter(function (x) { return x.id === id; })[0];
-    if (!s) return header('SUJET INTROUVABLE', 'Il a peut-être été retiré.', { back: ['#/c2c', 'Sujets C2C'] }) +
+    if (!s) return header('OUPS', 'Ce sujet est introuvable. Il a peut-être été retiré.', { back: ['#/c2c', 'Sujets C2C'] }) +
       '<div class="section"><a class="btn" href="#/c2c">Voir les sujets</a></div>';
     var mine = hasName(s.benevoles, prenom);
     var pills = '<div class="chips" style="margin-top:8px"><span class="chip ' + s.prio.toLowerCase() + '">' + s.prio + '</span>' +
@@ -493,7 +493,7 @@
       '<div class="stat"><b style="font-size:30px">' + covered + '/' + open.length + '</b><span>sujets ouverts couverts</span></div></div>' +
       (list.length ? '<div>' + list.map(function (b) {
         return '<div class="list-row">' + av(b.prenom) + '<div style="display:flex;flex-direction:column;gap:6px"><b style="font-family:AB;font-weight:normal">' + esc(b.prenom) + '</b>' +
-          '<div class="chips">' + b.sujets.map(function (s) { return '<a class="chip" style="text-decoration:none" href="#/sujet/' + encodeURIComponent(s.id) + '">' + esc(s.titre) + (s.done ? ' · bouclé' : '') + '</a>'; }).join('') + '</div></div></div>';
+          '<div class="chips">' + b.sujets.map(function (s) { return '<a class="chip chiplink" href="#/sujet/' + encodeURIComponent(s.id) + '">' + esc(s.titre) + (s.done ? ' · bouclé' : '') + '</a>'; }).join('') + '</div></div></div>';
       }).join('') + '</div>' : '<p class="empty">Personne pour l\'instant. Le premier nom ici, ce sera peut-être le tien.</p>') +
       '<a class="btn" href="#/c2c">Je rejoins un sujet</a></section>';
   }
@@ -526,7 +526,7 @@
     if (r.step === 'code') {
       return top + '<section class="section"><form class="card" data-form="code" style="gap:12px" novalidate>' +
         '<p>Le nombre d\'équipes est limité. Quand l\'orga a validé ton équipe, elle te donne un code pour l\'inscrire ici.</p>' +
-        '<label class="f" style="font-family:AB;font-size:15px;color:var(--white)">Ton code<input class="in' + (r.error ? ' err' : '') + '" name="code" autocapitalize="characters" autocomplete="off" spellcheck="false" style="font-family:AB;font-size:18px;letter-spacing:2px" value="' + esc(r.code) + '" placeholder="Le code reçu de l\'orga"></label>' +
+        '<label class="f" style="font-family:AB;font-size:15px;color:var(--white)">Ton code<input class="in' + (r.error ? ' err' : '') + '" name="code" autocapitalize="characters" autocomplete="off" spellcheck="false" style="font-family:AB;font-size:18px;letter-spacing:2px" value="' + esc(r.code) + '" placeholder="Code de l\'orga"></label>' +
         (r.error ? '<span class="err-msg">' + esc(r.error) + '</span>' : '') +
         '<button class="btn" type="submit">Valider le code</button>' +
         '<span class="small muted">Pas encore de code ? Écris à l\'orga en DM pour présenter ton équipe.</span></form></section>';
@@ -597,7 +597,7 @@
       '<section class="section"><form class="card" data-form="idea" novalidate>' +
       '<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
       '<label class="f" style="font-family:AB;font-size:18px;color:var(--white)">Une idée pour le club ?<textarea class="in" name="texte" maxlength="500" placeholder="Un event, un lieu de Social, une collab, un format…"></textarea></label>' +
-      '<div style="display:flex;gap:8px"><input class="in" name="prenom" aria-label="Ton prénom (facultatif)" placeholder="Ton prénom (facultatif)" maxlength="40" value="' + esc(prenom) + '" style="flex:1;min-width:0">' +
+      '<div style="display:flex;gap:8px"><input class="in" name="prenom" aria-label="Ton prénom (facultatif)" placeholder="Prénom" maxlength="40" value="' + esc(prenom) + '" style="flex:1;min-width:0">' +
       '<button class="btn sm" type="submit" style="border-radius:12px;min-height:48px">Envoyer</button></div></form></section>' +
       '<section class="section"><h2>LES IDÉES PROPOSÉES</h2>' +
       (list.length ? list.map(function (i) {
@@ -719,8 +719,15 @@
     else if (act === 'vote') {
       if (voted.indexOf(v) >= 0) return;
       voted.push(v); store.set('ot-votes', voted);
+      // Affichage immédiat (+1, bouton grisé) sans attendre la réponse du Sheet.
+      var idee = (data.idees || []).filter(function (x) { return x.id === v; })[0];
+      if (idee) { idee.votes = (Number(idee.votes) || 0) + 1; render(true); }
       run({ action: 'vote', id: v }, 'Vote enregistré.').then(function (res) {
-        if (!res) { voted = voted.filter(function (x) { return x !== v; }); store.set('ot-votes', voted); render(true); }
+        if (!res) {
+          voted = voted.filter(function (x) { return x !== v; }); store.set('ot-votes', voted);
+          if (idee) idee.votes = Math.max(0, idee.votes - 1);
+          render(true);
+        }
       });
     }
   });

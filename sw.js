@@ -1,6 +1,6 @@
 // Garde une copie du site pour qu'il s'ouvre même avec un mauvais réseau.
 // Réseau d'abord (toujours la dernière version), copie locale en secours.
-var CACHE = 'offtrack-hub-v2';
+var CACHE = 'offtrack-hub-v3';
 var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'demo.js', 'manifest.webmanifest',
   'img/logo.png', 'img/icon-192.png', 'fonts/Archivo-BlackItalic.woff2', 'fonts/Archivo-Regular.woff2'];
 
