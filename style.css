@@ -264,3 +264,22 @@ ul.todo li::before { content: ""; flex: none; width: 8px; height: 8px; margin-to
 .pt-meta { font-size: 12px; color: var(--soft); }
 @media (prefers-reduced-motion: no-preference) { .pt.on .pt-art { animation: ptb .5s ease-out; } }
 @keyframes ptb { 40% { transform: translateY(-5px); } }
+
+/* Accueil : l'appel à contribuer sous le quartier */
+.w-lvl { margin: 6px 0 0; font-size: 12px; color: var(--dim); }
+.w-cta { margin-top: 12px; padding: 14px; border-radius: 14px; background: rgba(255, 60, 134, .08); border: 1px solid rgba(255, 60, 134, .45); display: flex; flex-direction: column; gap: 8px; }
+.w-cta > b { font-family: AB; font-weight: normal; font-size: 19px; line-height: 1.15; }
+.w-cta > p { margin: 0; font-size: 14px; color: var(--soft); }
+.w-proof { display: flex; align-items: center; gap: 10px; color: var(--soft); text-decoration: none; font-size: 12.5px; }
+.w-proof .av { width: 24px; height: 24px; font-size: 10px; }
+.btn.pink { background: var(--pink); color: var(--navy); }
+/* To Do : thèmes */
+.themes { display: flex; gap: 8px; padding: 14px 16px 0; overflow-x: auto; scrollbar-width: none; }
+.themes::-webkit-scrollbar { display: none; }
+.themes a { flex: none; min-height: 34px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 10px; background: var(--panel); color: var(--soft); text-decoration: none; font-family: AB; font-size: 12.5px; letter-spacing: .3px; }
+.themes a.on { background: var(--blue); color: var(--white); }
+.theme { align-self: flex-start; font-family: AB; font-size: 11px; letter-spacing: .5px; padding: 2px 8px; border-radius: 6px; }
+.theme.c2c { background: var(--pink); color: var(--navy); }
+.theme.pole { background: var(--blue); color: var(--white); }
+.theme.club { background: var(--line2); color: var(--white); }
+.todo-club .link { align-self: flex-start; }

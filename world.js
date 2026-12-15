@@ -80,13 +80,20 @@
       (t.aide || []).forEach(function (a) { var p = get(a); if (p) p.helps++; });
     });
     (data.idees || []).forEach(function (i) { var p = get(i.prenom); if (p) p.ideas++; });
+    // ancienneté : +1 point par trimestre au club (8 max), à partir de l'onglet « Membres »
+    var now = new Date(), nowM = now.getFullYear() * 12 + now.getMonth();
+    (data.membres || []).forEach(function (m) {
+      var p = get(m.prenom), d = /^(\d{4})-(\d{2})$/.exec(m.depuis || '');
+      if (p && d) { p.depuis = m.depuis; p.months = Math.max(0, nowM - (Number(d[1]) * 12 + Number(d[2]) - 1)); }
+    });
 
     var list = order.map(function (k) {
       var p = people[k];
-      p.points = p.poles.length * 3 + p.c2c.length * 4 + p.done.length * 8 + p.updates * 2 + p.ideas + p.helps * 3 + Math.min(p.chef, 4) * 2;
+      p.seniority = p.depuis ? Math.min(8, Math.floor(p.months / 3)) : 0;
+      p.points = p.poles.length * 3 + p.c2c.length * 4 + p.done.length * 8 + p.updates * 2 + p.ideas + p.helps * 3 + Math.min(p.chef, 4) * 2 + p.seniority;
       p.level = p.points >= 45 ? 6 : p.points >= 30 ? 5 : p.points >= 18 ? 4 : p.points >= 10 ? 3 : p.points >= 4 ? 2 : 1;
       return p;
-    }).filter(function (p) { return p.points > 0; });
+    }).filter(function (p) { return p.points > 0 || p.depuis; });
     list.sort(function (a, b) { return b.points - a.points || a.name.localeCompare(b.name); });
 
     var done = sujets.filter(function (s) { return s.done; }).length;
@@ -96,7 +103,8 @@
     var helps = list.reduce(function (n, p) { return n + p.helps; }, 0);
     var equipes = (data.c2c && data.c2c.equipes) || 0;
     var ideas = (data.idees || []).length;
-    var xp = engagements * 3 + done * 8 + updates * 2 + membres * 2 + ideas + helps * 3 + equipes * 5;
+    var seniority = list.reduce(function (n, p) { return n + p.seniority; }, 0);
+    var xp = engagements * 3 + done * 8 + updates * 2 + membres * 2 + ideas + helps * 3 + equipes * 5 + seniority;
     var STEPS = [0, 15, 35, 60, 90, 130, 180, 240, 310, 400];
     var lvl = 1; while (lvl < STEPS.length && xp >= STEPS[lvl]) lvl++;
     return {

@@ -138,6 +138,12 @@
     }
     return JSON.parse(JSON.stringify(data));
   }
+  function demoSince(n, d) {
+    if (!/^20\d\d-\d\d$/.test(d || '')) return;
+    data.membres = data.membres || [];
+    var m = data.membres.filter(function (x) { return norm(x.prenom) === norm(n); })[0];
+    if (m) m.depuis = d; else data.membres.push({ prenom: n, depuis: d });
+  }
   function demoPost(b) {
     function sujet(id) { var s = data.sujets.filter(function (x) { return x.id === id; })[0]; if (!s) throw new Error("Ce sujet n'existe pas ou plus."); return s; }
     function need(n) { if (String(n || '').trim().length < 2) throw new Error('Indique ton prénom.'); return String(n).trim(); }
@@ -147,6 +153,7 @@
         s = sujet(b.sujet); n = need(b.prenom);
         if (s.done) throw new Error('Ce sujet est déjà bouclé.');
         if (!hasName(s.benevoles, n)) s.benevoles.push(n);
+        demoSince(n, b.depuis);
         s.statut = 'ongoing'; demoRebuild(); return {};
       case 'update':
         s = sujet(b.sujet); n = need(b.prenom);
@@ -165,6 +172,7 @@
         return {}; // le +1 est déjà affiché par le clic (affichage immédiat)
       case 'help':
         n = need(b.prenom);
+        demoSince(n, b.depuis);
         data.todo.taches.forEach(function (t) { if (t.tache === b.tache && !hasName(t.aide, n)) t.aide.push(n); }); return {};
       case 'checkCode':
         if (String(b.code || '').trim().toUpperCase() !== 'DEMO') throw new Error("Code incorrect. En démo, le code est DEMO.");
@@ -212,13 +220,31 @@
   }
 
   /** Demande le prénom (pré-rempli avec le dernier utilisé). Résout avec le prénom, ou null. */
-  function askName(title, text, okLabel) {
+  var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  function monthLabel(ym) { var p = String(ym || '').split('-'); return p.length === 2 ? MOIS[Number(p[1]) - 1] + ' ' + p[0] : ''; }
+  function knownSince(name) {
+    var k = norm(name), m = (data.membres || []).filter(function (x) { return norm(x.prenom) === k; })[0];
+    return m ? m.depuis : (norm(store.get('ot-depuis-nom', '')) === k ? store.get('ot-depuis', '') : '');
+  }
+  function sinceSelect(cur) {
+    var d = new Date(), y = d.getFullYear(), m = d.getMonth() + 1, opts = '';
+    while (y > 2025 || (y === 2025 && m >= 1)) {
+      var v = y + '-' + ('0' + m).slice(-2);
+      opts += '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + monthLabel(v) + (v === '2025-01' ? ' · la création du club' : '') + '</option>';
+      m--; if (m === 0) { m = 12; y--; }
+    }
+    return '<label class="f">Au club depuis<select class="in" name="since" required><option value="">Choisis le mois</option>' + opts + '</select>' +
+      '<span class="small muted">Ton ancienneté rapporte de l\'XP et des badges.</span></label>';
+  }
+  var lastSince = '';
+  function askName(title, text, okLabel, withSince) {
     return new Promise(function (resolve) {
       sheetEl.innerHTML =
-        '<form class="box" role="dialog" aria-modal="true" aria-labelledby="sh-t">' +
+        '<form class="box" role="dialog" aria-modal="true" aria-labelledby="sh-t" novalidate>' +
         '<h3 id="sh-t">' + esc(title) + '</h3>' +
         (text ? '<p class="muted small">' + esc(text) + '</p>' : '') +
         '<label class="f">Ton prénom<input class="in" name="p" autocomplete="given-name" maxlength="40" required value="' + esc(prenom) + '" placeholder="ex. Camille"></label>' +
+        (withSince ? sinceSelect(knownSince(prenom)) : '') +
         '<button class="btn" type="submit">' + esc(okLabel || 'Valider') + '</button>' +
         '<button class="btn line" type="button" data-x>Annuler</button></form>';
       sheetEl.hidden = false;
@@ -230,6 +256,14 @@
         e.preventDefault();
         var v = input.value.trim();
         if (v.length < 2) { input.classList.add('err'); return; }
+        var sel = form.querySelector('select[name=since]');
+        if (sel && !sel.value) {
+          sel.classList.add('err'); sel.focus();
+          var hint = sel.parentNode.querySelector('.small'); if (hint) { hint.textContent = 'Choisis le mois où tu es arrivé au club.'; hint.style.color = 'var(--pink)'; }
+          return;
+        }
+        lastSince = sel ? sel.value : '';
+        if (sel) { store.set('ot-depuis', sel.value); store.set('ot-depuis-nom', v); }
         prenom = v; store.set('ot-prenom', v); close(v);
       });
       form.querySelector('[data-x]').addEventListener('click', function () { close(null); });
@@ -273,12 +307,12 @@
     return '<span class="people"><span class="avs">' + list.slice(0, 4).map(av).join('') + '</span>' +
       esc(plural(list.length, 'bénévole', 'bénévoles')) + '</span>';
   }
-  function sujetTile(s) {
+  function sujetTile(s, withTheme) {
     var foot;
     if (s.done) foot = '<span class="tag-done">Bouclé' + (s.doneBy && norm(s.doneBy) !== 'orga' ? ' par ' + esc(s.doneBy) : '') + '</span>';
     else if (s.benevoles.length) foot = people(s.benevoles);
     else foot = '<span class="tag-open">À prendre</span>';
-    return '<a class="tile" href="#/sujet/' + encodeURIComponent(s.id) + '">' +
+    return '<a class="tile" href="#/sujet/' + encodeURIComponent(s.id) + '">' + (withTheme ? themeChip('C2C') : '') +
       '<span class="t">' + esc(s.titre) + '</span>' +
       (s.resume ? '<span class="d">' + esc(s.resume) + '</span>' : '') + foot + '</a>';
   }
@@ -305,23 +339,49 @@
       '<section class="section"><h2>TU VEUX…</h2>' +
       '<a class="go" href="#/infos/agenda">' + ic('cal') + '<span class="tx"><b>Connaître l\'agenda du club</b><span>' + esc(nextEventLabel()) + '</span></span>' + ICON.chev + '</a>' +
       (full ? '' : '<a class="go main" href="#/inscription">' + ic('flag', 'w') + '<span class="tx"><b>Inscrire ton équipe au C2C</b><span>Avec le code donné par l\'orga</span></span>' + ICON.chev + '</a>') +
-      '<a class="go" href="#/c2c">' + ic('heart', 'p') + '<span class="tx"><b>Filer un coup de main sur le C2C</b><span>' +
+      '<a class="go" href="#/todo">' + ic('heart', 'p') + '<span class="tx"><b>Filer un coup de main</b><span>' +
       (open ? esc(plural(open, 'tâche cherche', 'tâches cherchent')) + ' des bénévoles' : 'Toutes les tâches ont quelqu\'un') + '</span></span>' + ICON.chev + '</a>' +
-      '<a class="go" href="#/club">' + ic('poles') + '<span class="tx"><b>Savoir qui fait quoi au club</b><span>Les pôles, les chantiers 2027, la to-do</span></span>' + ICON.chev + '</a>' +
+      '<a class="go" href="#/club">' + ic('poles') + '<span class="tx"><b>Savoir qui fait quoi au club</b><span>Les pôles, les bénévoles, les chantiers 2027</span></span>' + ICON.chev + '</a>' +
       '<a class="go" href="#/infos">' + ic('run') + '<span class="tx"><b>Bien démarrer au club</b><span>SPEED, SOCIAL, Strava, Instagram</span></span>' + ICON.chev + '</a>' +
-      '<a class="go" href="#/idees">' + ic('bulb') + '<span class="tx"><b>Proposer une idée</b></span>' + ICON.chev + '</a>' +
+      '<a class="go" href="#/infos/idees">' + ic('bulb') + '<span class="tx"><b>Proposer une idée</b></span>' + ICON.chev + '</a>' +
       '<a class="go" href="#/infos/kit">' + ic('down') + '<span class="tx"><b>Faire un visuel du club</b><span>Logos, polices et couleurs</span></span>' + ICON.chev + '</a>' +
-      '</section>' + (M ? crewBlock(M) : '');
+      '</section>';
   }
 
   /* ---------- Le quartier et l'équipe (accueil) ---------- */
   function worldBlock(M) {
     var pct = M.to ? Math.round((M.xp - M.from) / (M.to - M.from) * 100) : 100;
-    var hint = M.to ? 'Encore ' + (M.to - M.xp) + ' XP pour le niveau ' + (M.level + 1) + '. Une tâche C2C bouclée = 8 XP, un bénévole en plus = 3 XP.' : 'Niveau maximum atteint. Le quartier est complet !';
+    var open = data.sujets.filter(function (s) { return !s.done && !s.benevoles.length; }).length;
+    var openClub = ((data.todo && data.todo.taches) || []).filter(function (t) { return !t.aide.length; }).length;
+    var empty = (data.poles || []).filter(function (p) { return !(p.membres || []).length; }).map(function (p) { return p.nom; });
+    var h, sub, href, label;
+    if (open) {
+      h = open > 1 ? open + ' tâches du C2C n\'attendent que toi.' : 'Une tâche du C2C n\'attend que toi.';
+      sub = 'Prends-en une : ton bonhomme rejoint la piste, tu gagnes tes premiers badges et tout le quartier monte de niveau.';
+      href = '#/todo/C2C'; label = 'Je prends une tâche';
+    } else if (empty.length) {
+      h = 'Le pôle ' + empty[0] + ' est encore en chantier.';
+      sub = 'Il n\'attend que son premier membre pour sortir de terre. Dis à l\'orga que tu veux en être.';
+      href = '#/club'; label = 'Voir les pôles';
+    } else if (openClub) {
+      h = openClub > 1 ? openClub + ' chantiers du club cherchent un coup de main.' : 'Un chantier du club cherche un coup de main.';
+      sub = 'Une heure de ton temps suffit souvent. Ton prénom rejoint l\'équipe, ton bonhomme le quartier.';
+      href = '#/todo'; label = 'Je file un coup de main';
+    } else {
+      h = 'Tout le monde est sur le pont.';
+      sub = 'Une idée pour le club ? Elle plantera un arbre dans le quartier.';
+      href = '#/infos/idees'; label = 'Proposer une idée';
+    }
+    var crew = M.people, faces = crew.slice(0, 5).map(function (p) { return av(p.name); }).join('');
+    var names = crew.slice(0, 2).map(function (p) { return p.name; });
+    var proof = crew.length ? names.join(', ') + (crew.length > 2 ? ' et ' + (crew.length - 2) + ' autres font' : crew.length > 1 ? ' font' : ' fait') + ' déjà grandir le quartier.' : 'Sois le premier à faire grandir le quartier.';
     return '<section class="world"><div class="w-head"><span class="label">Le quartier OFFTRACK</span><b>NIV. ' + M.level + '</b></div>' +
       '<div id="world" class="w-box"></div>' +
       '<div class="w-xp" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="Progression du quartier"><i style="width:' + pct + '%"></i></div>' +
-      '<p class="w-hint">' + esc(hint) + ' <span>Touche un bâtiment ou un coureur.</span></p></section>';
+      '<p class="w-lvl">' + (M.to ? 'Encore ' + (M.to - M.xp) + ' XP avant le niveau ' + (M.level + 1) : 'Niveau maximum atteint') + ' · Touche un bâtiment ou un coureur</p>' +
+      '<div class="w-cta"><b>' + esc(h) + '</b><p>' + esc(sub) + '</p>' +
+      '<a class="w-proof" href="#/club/benevoles"><span class="avs">' + faces + '</span><span>' + esc(proof) + '</span></a>' +
+      '<a class="btn pink" href="' + href + '">' + esc(label) + '</a></div></section>';
   }
   var BADGES = [
     { id: 'pont', label: 'Sur le pont', icon: 'flag', col: 'pink', desc: 'Prendre une tâche du C2C', test: function (p) { return p.c2c.length > 0; } },
@@ -330,13 +390,17 @@
     { id: 'reporter', label: 'Reporter', icon: 'pen', col: 'blue', desc: 'Poster une mise à jour', test: function (p) { return p.updates > 0; } },
     { id: 'idee', label: 'Idée lumineuse', icon: 'bulb', col: 'warm', desc: 'Proposer une idée', test: function (p) { return p.ideas > 0; } },
     { id: 'main', label: 'Coup de main', icon: 'heart', col: 'pink', desc: 'Aider sur la to-do du club', test: function (p) { return p.helps > 0; } },
-    { id: 'chef', label: 'Chef de chantier', icon: 'hammer', col: 'white', desc: 'Porter un chantier du club', test: function (p) { return p.chef > 0; } }
+    { id: 'chef', label: 'Chef de chantier', icon: 'hammer', col: 'white', desc: 'Porter un chantier du club', test: function (p) { return p.chef > 0; } },
+    { id: 'fondateur', label: 'De la première heure', icon: 'star', col: 'pink', desc: 'Au club depuis sa création, en janvier 2025', test: function (p) { return p.depuis && p.depuis <= '2025-01'; } },
+    { id: 'pilier', label: 'Pilier', icon: 'home', col: 'blue', desc: 'Au club depuis plus d\'un an', test: function (p) { return p.depuis && p.depuis > '2025-01' && p.months >= 12; } },
+    { id: 'nouveau', label: 'Petit nouveau', icon: 'spark', col: 'warm', desc: 'Arrivé au club il y a moins de trois mois', test: function (p) { return p.depuis && p.months < 3; } }
   ];
   var BICON = {
     flag: '<path d="M6 21V4M6 4h11l-2.5 4 2.5 4H6"/>', check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
     star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
     pen: '<path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/>', bulb: ICON.bulb, heart: ICON.heart,
-    hammer: '<path d="M14 4l6 6-2 2-6-6zM12 8l-8 8 3 3 8-8"/>', poles: ICON.poles
+    hammer: '<path d="M14 4l6 6-2 2-6-6zM12 8l-8 8 3 3 8-8"/>', poles: ICON.poles,
+    home: '<path d="M4 11l8-6 8 6v8H4z"/>', spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>'
   };
   function badge(b, locked) {
     return '<span class="bdg ' + (locked ? 'off' : b.col) + '" title="' + esc(b.desc) + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + BICON[b.icon] + '</svg>' + esc(b.label) + '</span>';
@@ -348,6 +412,7 @@
       var next = [4, 10, 18, 30, 45][p.level - 1], prev = [0, 4, 10, 18, 30, 45][p.level - 1];
       var pct = next ? Math.max(6, Math.round((p.points - prev) / (next - prev) * 100)) : 100;
       var does = [];
+      if (p.depuis) does.push('Au club depuis ' + monthLabel(p.depuis));
       if (p.poles.length) does.push('Pôle ' + p.poles.join(', '));
       if (p.c2c.length) does.push('C2C : ' + p.c2c.join(', '));
       if (p.chef) does.push(plural(p.chef, 'tâche de la to-do', 'tâches de la to-do'));
@@ -360,16 +425,16 @@
         '<p>' + esc(does.join(' · ')) + '</p><div class="bdgs">' + bs + '</div></div></div>';
     }).join('');
     var more = list.length > 8 ? '<button class="btn ghost sm" data-act="allcrew">' + (ui.allCrew ? 'Voir moins' : 'Voir les ' + (list.length - 8) + ' autres') + '</button>' : '';
-    return '<section class="section"><h2>LES BÉNÉVOLES DU CLUB</h2>' +
+    return '<section class="section" id="benevoles"><h2>LES BÉNÉVOLES</h2>' +
       '<p class="small muted">Ceux qui font tourner OFFTRACK. Chaque coup de main fait grandir le quartier et rapporte des badges.</p>' +
       (rows || '<p class="empty">Personne pour l\'instant.</p>') + more +
       '<div class="crew ghost"><span class="av">?</span><div class="crew-tx"><div class="crew-top"><b>TA PLACE EST ICI</b></div>' +
       '<p>Prends une tâche, rejoins un pôle ou propose une idée : ton nom apparaît ici et ton bonhomme dans le quartier.</p>' +
-      '<div class="bdgs">' + BADGES.map(function (b) { return badge(b, true); }).join('') + '</div>' +
-      '<a class="btn sm" href="#/c2c">Je m\'engage</a></div></div></section>';
+      '<div class="bdgs">' + BADGES.filter(function (b) { return b.id !== 'fondateur' && b.id !== 'nouveau'; }).map(function (b) { return badge(b, true); }).join('') + '</div>' +
+      '<a class="btn sm" href="#/todo">Je m\'engage</a></div></div></section>';
   }
 
-  function viewClub() {
+  function viewClub(sub) {
     var poles = data.poles || [];
     if (!ui.pole || !poles.some(function (p) { return p.nom === ui.pole; })) ui.pole = poles.length ? poles[Math.min(3, poles.length - 1)].nom : null;
     var W = window.OTWorld;
@@ -396,31 +461,80 @@
       return c.c2c ? '<a class="tile" href="#/c2c">' + inner + '</a>' : '<div class="tile">' + inner + '</div>';
     }).join('');
 
-    var todo = data.todo || { taches: [], compte: {} };
-    var shown = ui.todoAll ? todo.taches : todo.taches.filter(function (t) { return t.prio === 'P1'; });
-    if (!shown.length) shown = todo.taches.slice(0, 5);
-    var rest = todo.taches.length - shown.length;
-    var tasks = shown.map(function (t) {
-      var mine = hasName(t.aide, prenom);
-      return '<div class="card" style="gap:8px"><b style="font-family:AB;font-weight:normal;font-size:15px;line-height:1.25">' + esc(t.tache) + '</b>' +
-        '<div class="chips"><span class="chip ' + t.prio.toLowerCase() + '">' + esc(t.prio) + '</span>' +
-        (t.sujet ? '<span class="chip">' + esc(t.sujet) + '</span>' : '') +
-        (t.responsable ? '<span class="chip">' + esc(t.responsable) + '</span>' : '') +
-        (t.echeance ? '<span class="chip">' + esc(t.echeance) + '</span>' : '') + '</div>' +
-        (t.aide.length ? '<span class="small muted">Coup de main : ' + esc(t.aide.join(', ')) + '</span>' : '') +
-        (mine ? '<span class="small" style="color:#6E95F0">Tu as proposé ton aide</span>'
-          : '<button class="link" data-act="help" data-v="' + esc(t.tache) + '">Je donne un coup de main</button>') + '</div>';
+    var M = window.OTWorld ? window.OTWorld.model(data) : null;
+    if (sub === 'benevoles') setTimeout(function () { var k = document.getElementById('benevoles'); if (k) k.scrollIntoView(); }, 30);
+    return header('LE CLUB', 'Les pôles, les bénévoles et les chantiers 2027.') + demoBanner() + errorBox() +
+      '<section class="section"><div class="row-title"><h2 class="sec-title">LES PÔLES</h2><small>Touche un bâtiment</small></div>' + bubbles + panel + '</section>' +
+      (M ? crewBlock(M) : '') +
+      '<section class="section"><h2>CHANTIERS 2027</h2>' + ch + '</section>';
+  }
+
+  /* ---------- La To Do : C2C + club, par priorité et par thème ---------- */
+  var PRIOS = [['P1', 'P1 · PRIORITAIRE'], ['P2', 'P2 · IMPORTANT'], ['P3', 'P3 · QUAND ON PEUT']];
+  function taskTheme(t) {
+    var poles = (data.poles || []).map(function (p) { return p.nom; });
+    var su = norm(t.sujet), txt = norm(t.sujet + ' ' + t.tache);
+    for (var i = 0; i < poles.length; i++) if (norm(poles[i]) === su) return poles[i];
+    if (/c2c|coast/.test(txt)) return 'C2C';
+    var rules = [[/marque|partenar|sponsor|kotcha|tiria|collab/, 'partenar'], [/t-?shirt|merch|affiche|logo|drapeau|visuel|\bda\b|crea/, 'crea'],
+      [/video|reel|film/, 'video'], [/photo/, 'photo'], [/social|cafe/, 'social'], [/speed|fraction|seance/, 'speed'], [/calendrier|course/, 'calend']];
+    for (var r = 0; r < rules.length; r++) {
+      if (rules[r][0].test(txt)) { var hit = poles.filter(function (p) { return norm(p).indexOf(rules[r][1]) === 0; })[0]; if (hit) return hit; }
+    }
+    return 'CLUB';
+  }
+  function themeChip(th) { return '<span class="theme ' + (th === 'C2C' ? 'c2c' : th === 'CLUB' ? 'club' : 'pole') + '">' + esc(th) + '</span>'; }
+  function todoItems() {
+    var items = data.sujets.map(function (s) {
+      return { kind: 'c2c', prio: s.prio || 'P2', theme: 'C2C', done: s.done, open: !s.done && !s.benevoles.length,
+        mine: hasName(s.benevoles, prenom) || norm(s.doneBy) === norm(prenom), s: s };
+    });
+    ((data.todo && data.todo.taches) || []).forEach(function (t) {
+      items.push({ kind: 'club', prio: t.prio || 'P3', theme: taskTheme(t), done: false, open: !t.aide.length,
+        mine: hasName(t.aide, prenom) || norm(t.responsable) === norm(prenom), t: t });
+    });
+    return items;
+  }
+  function clubCard(t, th) {
+    var mine = hasName(t.aide, prenom);
+    return '<div class="tile todo-club">' + themeChip(th) +
+      '<span class="t">' + esc(t.tache) + '</span>' +
+      '<span class="d">' + [t.responsable ? 'Porté par ' + t.responsable : '', t.echeance ? 'Pour le ' + t.echeance : ''].filter(Boolean).map(esc).join(' · ') + '</span>' +
+      (t.aide.length ? people(t.aide) : '<span class="tag-open">Cherche un coup de main</span>') +
+      (mine ? '<span class="small" style="color:#6E95F0">Tu as proposé ton aide</span>'
+        : '<button class="link" data-act="help" data-v="' + esc(t.tache) + '">Je donne un coup de main</button>') + '</div>';
+  }
+  function viewTodo(themeArg) {
+    var all = todoItems(), theme = themeArg ? decodeURIComponent(themeArg).toUpperCase() : '';
+    var themes = [];
+    all.forEach(function (it) { if (themes.indexOf(it.theme) < 0) themes.push(it.theme); });
+    var order = ['C2C'].concat((data.poles || []).map(function (p) { return p.nom; })).concat(['CLUB']);
+    themes.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+    var list = all.filter(function (it) { return !theme || it.theme === theme; });
+    var st = ui.todoStatus || 'all';
+    var shown = list.filter(function (it) { return st === 'open' ? it.open : st === 'mine' ? it.mine : true; });
+    var html = PRIOS.map(function (g) {
+      var items = shown.filter(function (it) { return !it.done && it.prio === g[0]; });
+      return items.length ? '<h2 class="group-title ' + g[0].toLowerCase() + '">' + g[1] + '</h2>' +
+        items.map(function (it) { return it.kind === 'c2c' ? sujetTile(it.s, true) : clubCard(it.t, it.theme); }).join('') : '';
     }).join('');
-    var c = todo.compte || {};
-    return header('LE CLUB', 'Les pôles, les chantiers 2027 et ce qu\'il y a à faire.') + demoBanner() + errorBox() +
-      '<section class="section"><div class="row-title"><h2 class="sec-title">LES PÔLES</h2><small>Touche une bulle</small></div>' + bubbles + panel + '</section>' +
-      '<section class="section"><h2>CHANTIERS 2027</h2>' + ch + '</section>' +
-      '<section class="section"><div class="row-title"><h2 class="sec-title">TO-DO DU CLUB</h2><small>' +
-      esc((c.P1 || 0) + ' P1 · ' + (c.P2 || 0) + ' P2 · ' + (c.P3 || 0) + ' P3') + '</small></div>' +
-      (tasks || '<p class="empty">Rien dans la to-do pour l\'instant.</p>') +
-      (rest > 0 ? '<button class="btn line" data-act="todoAll">Voir les ' + rest + ' autres tâches</button>' : '') +
-      (ui.todoAll && todo.taches.length > 3 ? '<button class="btn line" data-act="todoAll">Ne voir que les P1</button>' : '') +
-      '</section>';
+    var done = shown.filter(function (it) { return it.done; });
+    if (done.length) {
+      html += '<div class="card line" style="margin-top:6px"><span class="label">Déjà bouclées · ' + done.length + '</span>' +
+        done.map(function (it) { return '<a href="#/sujet/' + encodeURIComponent(it.s.id) + '" class="small muted donelink">' + esc(it.s.titre) + '</a>'; }).join('') + '</div>';
+    }
+    if (!html) {
+      html = '<p class="empty">' + (st === 'mine'
+        ? (prenom ? 'Tu n\'as pas encore de tâche, ' + esc(prenom) + '. Choisis-en une dans « Tout ».' : 'Prends une tâche pour la retrouver ici.')
+        : st === 'open' ? 'Tout a déjà quelqu\'un. Merci à tous !' : 'Rien dans la To Do pour l\'instant.') + '</p>';
+    }
+    var open = list.filter(function (it) { return it.open; }).length;
+    function f(v, l) { return '<button class="' + (st === v ? 'on' : '') + '" data-act="tstatus" data-v="' + v + '">' + l + '</button>'; }
+    function tc(th, l) { return '<a class="' + (theme === th ? 'on' : '') + '" href="#/todo' + (th ? '/' + encodeURIComponent(th) : '') + '">' + esc(l) + '</a>'; }
+    return header('TO DO', 'Ce qu\'il y a à faire pour le C2C et pour le club, par priorité.') + demoBanner() + errorBox() +
+      '<div class="themes">' + tc('', 'Tout') + themes.map(function (th) { return tc(th, th); }).join('') + '</div>' +
+      '<div class="filters">' + f('all', 'Tout') + f('open', 'À prendre · ' + open) + f('mine', 'Mes tâches') + '</div>' +
+      '<section class="section">' + html + '</section>';
   }
 
   function c2cTop(active) {
@@ -436,9 +550,9 @@
       '<h1 style="font-size:44px">COAST<br><span class="out">TO COAST</span></h1>' +
       '<p class="sub" style="letter-spacing:1px">' + esc(jLabel(c.date) + ' · ' + bigDate(c.date)) + '</p></header>' + demoBanner() + reg +
       '<nav class="tabs" aria-label="Coast to Coast">' +
-      '<a href="#/c2c" class="' + (active === 'sujets' ? 'on' : '') + '">To Do</a>' +
-      '<a href="#/c2c/projet" class="' + (active === 'projet' ? 'on' : '') + '">Le projet</a>' +
-      '<a href="#/c2c/benevoles" class="' + (active === 'benevoles' ? 'on' : '') + '">Bénévoles</a></nav>' + errorBox();
+      '<a href="#/c2c" class="on">Le projet</a>' +
+      '<a href="#/todo/C2C">To Do C2C</a>' +
+      '<a href="#/club/benevoles">Bénévoles</a></nav>' + errorBox();
   }
 
   function viewC2C() {
@@ -469,13 +583,13 @@
 
   function viewSujet(id) {
     var s = data.sujets.filter(function (x) { return x.id === id; })[0];
-    if (!s) return header('OUPS', 'Ce sujet est introuvable. Il a peut-être été retiré.', { back: ['#/c2c', 'To Do C2C'] }) +
-      '<div class="section"><a class="btn" href="#/c2c">Voir la To Do</a></div>';
+    if (!s) return header('OUPS', 'Ce sujet est introuvable. Il a peut-être été retiré.', { back: ['#/todo', 'To Do'] }) +
+      '<div class="section"><a class="btn" href="#/todo">Voir la To Do</a></div>';
     var mine = hasName(s.benevoles, prenom);
     var pills = '<div class="chips" style="margin-top:8px"><span class="chip ' + s.prio.toLowerCase() + '">' + s.prio + '</span>' +
       '<span class="chip">' + (s.done ? 'Bouclé' : s.benevoles.length ? 'En cours' : 'À prendre') + '</span></div>';
     var out = '<header class="head"><div class="px blue" style="width:240px;height:200px;right:-80px;top:-80px"></div>' +
-      '<a class="back" href="#/c2c">' + ICON.back + 'To Do C2C</a>' + pills +
+      '<a class="back" href="#/todo">' + ICON.back + 'To Do</a>' + pills +
       '<h1 style="font-size:32px;margin-top:12px">' + esc(s.titre.toUpperCase()) + '</h1>' +
       (s.resume ? '<p style="margin-top:10px;color:var(--soft)">' + esc(s.resume) + '</p>' : '') + '</header>' + demoBanner() + errorBox();
     if (s.todo.length) {
@@ -615,7 +729,7 @@
   function viewEquipe(token) {
     var t = ui.team;
     var top = '<header class="head"><div class="px blue" style="width:260px;height:220px;right:-90px;top:-100px"></div>' +
-      '<a class="back" href="#/c2c/projet">' + ICON.back + 'Coast to Coast</a>' +
+      '<a class="back" href="#/c2c">' + ICON.back + 'Coast to Coast</a>' +
       '<h1 style="font-size:40px;margin-top:6px">TA FICHE<br><span class="out">COUREUR</span></h1></header>' + demoBanner();
     if (t.token !== token) {
       t.token = token; t.info = null; t.error = ''; t.done = null;
@@ -627,7 +741,7 @@
     var i = t.info;
     if (t.done) {
       return top + '<section class="section"><div class="success pop"><h2>C\'EST BON !</h2><p>Ta fiche est enregistrée dans l\'équipe ' + esc(i.nom) + '. À toi de jouer le 29 mai.</p>' +
-        '<a class="btn white sm" href="#/c2c/projet">Voir le projet</a></div></section>';
+        '<a class="btn white sm" href="#/c2c">Voir le projet</a></div></section>';
     }
     var head = '<section class="section"><div class="card" style="gap:6px"><span class="label">Équipe</span><b style="font-family:AB;font-weight:normal;font-size:22px">' + esc(i.nom) + '</b>' +
       '<span class="small muted">' + esc(plural(i.coureursInscrits, 'fiche reçue', 'fiches reçues')) + ' sur ' + i.coureursPrevus + ' coureurs prévus</span></div></section>';
@@ -654,15 +768,15 @@
       '<button class="btn" type="submit">Envoyer ma fiche</button></form></section>';
   }
 
-  function viewIdees() {
+  function ideasSection() {
     var list = data.idees || [];
-    return header('BOÎTE À IDÉES', 'Propose ton idée, vote pour celles des autres.') + demoBanner() + errorBox() +
-      '<section class="section"><form class="card" data-form="idea" novalidate>' +
+    return '<section class="section" id="idees"><h2>BOÎTE À IDÉES</h2><p class="small muted">Propose ton idée, vote pour celles des autres. Chaque idée plante un arbre dans le quartier.</p>' +
+      '<form class="card" data-form="idea" novalidate>' +
       '<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
       '<label class="f" style="font-family:AB;font-size:18px;color:var(--white)">Une idée pour le club ?<textarea class="in" name="texte" maxlength="500" placeholder="Un event, un lieu de Social, une collab, un format…"></textarea></label>' +
       '<div style="display:flex;gap:8px"><input class="in" name="prenom" aria-label="Ton prénom (facultatif)" placeholder="Prénom" maxlength="40" value="' + esc(prenom) + '" style="flex:1;min-width:0">' +
-      '<button class="btn sm" type="submit" style="border-radius:12px;min-height:48px">Envoyer</button></div></form></section>' +
-      '<section class="section"><h2>LES IDÉES PROPOSÉES</h2>' +
+      '<button class="btn sm" type="submit" style="border-radius:12px;min-height:48px">Envoyer</button></div></form>' +
+      '<span class="label" style="margin-top:6px">Les idées proposées</span>' +
       (list.length ? list.map(function (i) {
         var on = voted.indexOf(i.id) >= 0;
         return '<div style="display:flex;gap:12px;align-items:center;padding:12px;border-radius:14px;border:1px solid var(--line)">' +
@@ -698,6 +812,7 @@
       '<section class="section" id="agenda"><h2>AGENDA</h2>' +
       (ag.events.length ? ag.events.map(function (e) { return ev(e, false); }).join('') : '<p class="empty">Rien de prévu pour l\'instant.</p>') +
       (ag.courses.length ? '<span class="label" style="margin-top:8px">Courses où on va</span>' + ag.courses.map(function (e) { return ev(e, true); }).join('') : '') + '</section>' +
+      ideasSection() +
       '<section class="section" id="kit"><h2>KIT DA</h2><p class="small muted">Pour que tous les visuels du club parlent la même langue.</p>' +
       '<div class="swatches">' +
       '<div><i style="background:#000D28;border:1px solid var(--line2)"></i>Bleu nuit<br>#000D28</div>' +
@@ -712,7 +827,7 @@
       '<span class="step"><span class="num">1</span>Ouvre ce site dans Safari</span>' +
       '<span class="step"><span class="num">2</span>Touche Partager, en bas de l\'écran</span>' +
       '<span class="step"><span class="num">3</span>Choisis « Sur l\'écran d\'accueil »</span></div></section>';
-    if (sub === 'kit' || sub === 'agenda') setTimeout(function () { var k = document.getElementById(sub); if (k) k.scrollIntoView(); }, 30);
+    if (sub === 'kit' || sub === 'agenda' || sub === 'idees') setTimeout(function () { var k = document.getElementById(sub); if (k) k.scrollIntoView(); }, 30);
     return html;
   }
 
@@ -726,7 +841,7 @@
 
   function render(keepScroll) {
     var p = parseRoute(), key = p.join('/');
-    var tab = { '': 'home', club: 'club', c2c: 'c2c', sujet: 'c2c', inscription: 'c2c', equipe: 'c2c', idees: 'idees', infos: 'infos' }[p[0] || ''] || 'home';
+    var tab = { '': 'home', club: 'club', c2c: p[1] === 'benevoles' ? 'club' : 'c2c', sujet: 'todo', todo: 'todo', inscription: 'c2c', equipe: 'c2c', idees: 'infos', infos: 'infos' }[p[0] || ''] || 'home';
     document.querySelectorAll('.tabbar a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === tab); });
     if (!data) {
       app.innerHTML = loadError
@@ -736,12 +851,13 @@
     }
     var html;
     switch (p[0] || '') {
-      case 'club': html = viewClub(); break;
-      case 'c2c': html = p[1] === 'projet' ? viewProjet() : p[1] === 'benevoles' ? viewBenevoles() : viewC2C(); break;
+      case 'club': html = viewClub(p[1]); break;
+      case 'c2c': html = p[1] === 'benevoles' ? viewClub('benevoles') : viewProjet(); break;
+      case 'todo': html = viewTodo(p[1] || ''); break;
       case 'sujet': html = viewSujet(p[1]); break;
       case 'inscription': html = viewInscription(); break;
       case 'equipe': html = viewEquipe(p[1] || ''); break;
-      case 'idees': html = viewIdees(); break;
+      case 'idees': html = viewInfos('idees'); break;
       case 'infos': html = viewInfos(p[1]); break;
       default: html = viewHome();
     }
@@ -772,14 +888,15 @@
     }
     else if (act === 'todoAll') { ui.todoAll = !ui.todoAll; render(true); }
     else if (act === 'filter') { ui.filter = v; render(true); }
+    else if (act === 'tstatus') { ui.todoStatus = v; render(true); }
     else if (act === 'nb') { ui.reg.nb = Number(v); el.parentNode.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === el); }); }
     else if (act === 'copy') {
       (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { toast('Lien copié.'); })
         .catch(function () { toast('Copie impossible : appuie longuement sur le lien pour le copier.', true); });
     }
     else if (act === 'join') {
-      askName('Je m\'y mets', 'Ton prénom apparaîtra sur le sujet.', 'Je m\'y mets').then(function (n) {
-        if (n) run({ action: 'join', sujet: v, prenom: n }, 'Bienvenue sur le sujet, ' + n + ' !');
+      askName('Je m\'y mets', 'Ton prénom apparaîtra sur la tâche, et ton bonhomme dans le quartier.', 'Je m\'y mets', true).then(function (n) {
+        if (n) run({ action: 'join', sujet: v, prenom: n, depuis: lastSince }, 'Bienvenue dans l\'équipe, ' + n + ' !');
       });
     }
     else if (act === 'done') {
@@ -788,8 +905,8 @@
       });
     }
     else if (act === 'help') {
-      askName('Un coup de main', 'L\'orga verra que tu proposes ton aide sur cette tâche.', 'Je propose mon aide').then(function (n) {
-        if (n) run({ action: 'help', tache: v, prenom: n }, 'Merci ' + n + ', l\'orga revient vers toi.');
+      askName('Un coup de main', 'L\'orga verra que tu proposes ton aide sur cette tâche.', 'Je propose mon aide', true).then(function (n) {
+        if (n) run({ action: 'help', tache: v, prenom: n, depuis: lastSince }, 'Merci ' + n + ', l\'orga revient vers toi.');
       });
     }
     else if (act === 'allcrew') { ui.allCrew = !ui.allCrew; render(true); }

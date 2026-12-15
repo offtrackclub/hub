@@ -1,6 +1,6 @@
 // Données fictives, utilisées seulement quand API_URL est vide dans config.js.
 window.OT_DEMO = {
- "generatedAt": "2026-12-15T13:42:41.896Z",
+ "generatedAt": "2026-12-15T14:11:49.757Z",
  "c2c": {
   "date": "2027-05-29",
   "limite": 12,
@@ -474,18 +474,24 @@ window.OT_DEMO = {
  },
  "idees": [
   {
-   "id": "IMXOR47UE",
+   "id": "IMXOS5OII",
    "texte": "Un run au lever du soleil, suivi d’un petit-déj",
    "prenom": "Léa",
    "votes": 2,
    "date": "15/12"
   },
   {
-   "id": "IMXOR47UF",
+   "id": "IMXOS5OII",
    "texte": "Une session piste ouverte aux autres clubs",
    "prenom": "",
    "votes": 0,
    "date": "15/12"
+  }
+ ],
+ "membres": [
+  {
+   "prenom": "Camille",
+   "depuis": "2025-03"
   }
  ],
  "liens": {
