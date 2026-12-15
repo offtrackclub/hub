@@ -204,3 +204,51 @@ ul.todo li::before { content: ""; flex: none; width: 8px; height: 8px; margin-to
 /* Cibles tactiles confortables */
 .donelink { display: block; padding: 5px 0; text-decoration: line-through; }
 .chiplink { text-decoration: none; min-height: 32px; display: inline-flex; align-items: center; }
+
+/* Liens Strava / Instagram (Infos) */
+.socials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.soc { display: flex; align-items: center; gap: 10px; padding: 12px 10px; min-width: 0; border-radius: 14px; background: var(--panel); color: var(--white); text-decoration: none; min-height: 56px; }
+.soc .ic { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--blue); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.soc:last-child .ic { stroke: var(--pink); }
+.soc > span { display: flex; flex-direction: column; min-width: 0; }
+.soc b { font-family: AB; font-weight: normal; font-size: 15px; }
+.soc > span > span { font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Le quartier OFFTRACK (accueil) */
+.world { margin: 4px 16px 0; padding: 12px 12px 10px; border-radius: 18px; background: linear-gradient(#000D28, #0A1F55); border: 1px solid var(--line); }
+.w-head { display: flex; align-items: center; justify-content: space-between; }
+.w-head b { font-family: AB; font-weight: normal; font-size: 14px; background: var(--pink); color: var(--navy); padding: 3px 9px; border-radius: 8px; }
+.w-box { margin: 4px -6px 0; }
+.w-svg { display: block; width: 100%; height: auto; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.w-xp { height: 8px; border-radius: 4px; background: var(--panel2); overflow: hidden; margin-top: 6px; }
+.w-xp i, .crew-xp i { display: block; height: 100%; background: linear-gradient(90deg, var(--blue), var(--pink)); border-radius: inherit; }
+.w-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--soft); }
+.w-hint span { color: var(--dim); }
+.w-bubble { transition: opacity .3s; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .w-star { animation: wtw 3.2s ease-in-out infinite; }
+  .w-blink { animation: wbl 1.4s steps(2, jump-none) infinite; }
+  .w-glow { animation: wgl 4s ease-in-out infinite; }
+  .w-flag { animation: wfl 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: left center; }
+}
+@keyframes wtw { 50% { opacity: .15; } }
+@keyframes wbl { 50% { opacity: .2; } }
+@keyframes wgl { 50% { opacity: .3; } }
+@keyframes wfl { 50% { transform: scaleX(.75); } }
+/* L'équipe et les badges */
+.crew { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.crew > .av { width: 44px; height: 44px; font-size: 16px; border: 0; }
+.crew-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.crew-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.crew-top b { font-family: AB; font-weight: normal; font-size: 17px; }
+.lvl { font-family: AB; font-size: 12px; color: var(--pink); letter-spacing: .5px; }
+.crew-xp { height: 5px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.crew p { margin: 0; font-size: 13px; color: var(--soft); }
+.bdgs { display: flex; flex-wrap: wrap; gap: 6px; }
+.bdg { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px 4px 5px; border-radius: 20px; font-size: 11.5px; font-family: AB; background: var(--panel2); color: var(--white); border: 1px solid var(--line2); }
+.bdg svg { width: 18px; height: 18px; padding: 2px; border-radius: 50%; fill: none; stroke: var(--navy); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; background: var(--white); }
+.bdg.pink svg { background: var(--pink); } .bdg.blue svg { background: #6E95F0; } .bdg.warm svg { background: #FFD27A; } .bdg.white svg { background: var(--white); }
+.bdg.off { opacity: .45; border-style: dashed; } .bdg.off svg { background: var(--line2); stroke: var(--dim); }
+.crew.ghost { border: 1px dashed var(--line2); border-radius: 16px; padding: 14px; margin-top: 14px; }
+.crew.ghost > .av { background: transparent; border: 2px dashed var(--pink); color: var(--pink); }
+.crew.ghost .btn { align-self: flex-start; margin-top: 4px; }
