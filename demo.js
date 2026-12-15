@@ -1,6 +1,6 @@
 // Données fictives, utilisées seulement quand API_URL est vide dans config.js.
 window.OT_DEMO = {
- "generatedAt": "2026-12-15T13:11:25.268Z",
+ "generatedAt": "2026-12-15T13:42:41.896Z",
  "c2c": {
   "date": "2027-05-29",
   "limite": 12,
@@ -226,7 +226,8 @@ window.OT_DEMO = {
    "objectif": "Organiser les séances de fractionné.",
    "membres": [
     "Chris",
-    "Guillaume C"
+    "Guillaume C",
+    "Nico"
    ],
    "couleur": "bleu"
   },
@@ -235,8 +236,8 @@ window.OT_DEMO = {
    "objectif": "Organiser les Socials du samedi matin.",
    "membres": [
     "Albert",
-    "Axel L",
-    "Marilyne"
+    "Marilyne",
+    "Nat"
    ],
    "couleur": "nuit"
   },
@@ -245,8 +246,7 @@ window.OT_DEMO = {
    "objectif": "Faire les logos et les affiches du club.",
    "membres": [
     "Bastien",
-    "Réann",
-    "Victoire"
+    "Réann"
    ],
    "couleur": "rose"
   },
@@ -269,7 +269,10 @@ window.OT_DEMO = {
   {
    "nom": "PHOTO",
    "objectif": "Prendre les photos des events du club.",
-   "membres": [],
+   "membres": [
+    "Lambert",
+    "Yvanie"
+   ],
    "couleur": "nuit"
   },
   {
@@ -471,14 +474,14 @@ window.OT_DEMO = {
  },
  "idees": [
   {
-   "id": "IMXOPZZTZ",
+   "id": "IMXOR47UE",
    "texte": "Un run au lever du soleil, suivi d’un petit-déj",
    "prenom": "Léa",
    "votes": 2,
    "date": "15/12"
   },
   {
-   "id": "IMXOPZZTZ",
+   "id": "IMXOR47UF",
    "texte": "Une session piste ouverte aux autres clubs",
    "prenom": "",
    "votes": 0,

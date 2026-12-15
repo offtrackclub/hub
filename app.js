@@ -369,25 +369,17 @@
       '<a class="btn sm" href="#/c2c">Je m\'engage</a></div></div></section>';
   }
 
-  var SLOTS = [[20, 20, 110], [150, 10, 96], [255, 60, 90], [110, 120, 124], [10, 150, 92], [240, 170, 96], [140, 250, 88], [275, 270, 70], [30, 262, 74]];
   function viewClub() {
     var poles = data.poles || [];
     if (!ui.pole || !poles.some(function (p) { return p.nom === ui.pole; })) ui.pole = poles.length ? poles[Math.min(3, poles.length - 1)].nom : null;
-    var bubbles;
-    if (poles.length <= SLOTS.length) {
-      bubbles = '<div class="bubbles">' + poles.map(function (p, i) {
-        var s = SLOTS[i], longest = Math.max.apply(null, p.nom.split(/\s+/).map(function (w) { return w.length; }));
-        var fs = Math.min(s[2] * 0.16, s[2] * 0.8 / (0.66 * Math.max(longest, 1)));
-        return '<button class="bub ' + esc(p.couleur) + (p.nom === ui.pole ? ' on' : '') + '" data-act="pole" data-v="' + esc(p.nom) + '" ' +
-          'aria-pressed="' + (p.nom === ui.pole) + '" style="left:' + (s[0] / 358 * 100).toFixed(2) + '%;top:' + (s[1] / 345 * 100).toFixed(2) + '%;' +
-          'width:' + (s[2] / 358 * 100).toFixed(2) + '%;font-size:' + Math.round(fs) + 'px;font-size:' + (fs / 358 * 100).toFixed(2) + 'cqw;animation-duration:' + (5 + (i % 4) * 0.7).toFixed(1) + 's">' +
-          esc(p.nom) + '</button>';
-      }).join('') + '</div>';
-    } else {
-      bubbles = '<div class="chips">' + poles.map(function (p) {
-        return '<button class="btn sm ' + (p.nom === ui.pole ? '' : 'line') + '" data-act="pole" data-v="' + esc(p.nom) + '">' + esc(p.nom) + '</button>';
-      }).join('') + '</div>';
-    }
+    var W = window.OTWorld;
+    var bubbles = '<div class="pgrid">' + poles.map(function (p) {
+      var n = (p.membres || []).length, st = W ? W.poleStage(p) : 0;
+      return '<button class="pt' + (p.nom === ui.pole ? ' on' : '') + '" data-act="pole" data-v="' + esc(p.nom) + '" aria-pressed="' + (p.nom === ui.pole) + '">' +
+        '<span class="pt-art">' + (W ? W.poleSVG(p) : '') + '</span>' +
+        '<span class="pt-name">' + esc(p.nom) + '</span>' +
+        '<span class="pt-meta">' + (n ? plural(n, 'membre', 'membres') + ' · niv. ' + st : 'En chantier') + '</span></button>';
+    }).join('') + '</div>';
     var sel = poles.filter(function (p) { return p.nom === ui.pole; })[0];
     var panel = sel ? '<div class="card" id="pole-card"><h3 style="font-size:22px">' + esc(sel.nom) + '</h3>' +
       '<p style="color:var(--soft)">' + esc(sel.objectif) + '</p><span class="label">Dans le pôle</span>' +
@@ -769,7 +761,15 @@
     if (!el) return;
     var act = el.getAttribute('data-act'), v = el.getAttribute('data-v');
     if (act === 'reload') { loadError = ''; render(true); loadData(false); }
-    else if (act === 'pole') { ui.pole = v; render(true); var pc = document.getElementById('pole-card'); if (pc) pc.classList.add('pop'); }
+    else if (act === 'pole') {
+      ui.pole = v; render(true);
+      var pc = document.getElementById('pole-card');
+      if (pc) {
+        pc.classList.add('pop');
+        var r = pc.getBoundingClientRect();
+        if (r.top > window.innerHeight - 140) pc.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+      }
+    }
     else if (act === 'todoAll') { ui.todoAll = !ui.todoAll; render(true); }
     else if (act === 'filter') { ui.filter = v; render(true); }
     else if (act === 'nb') { ui.reg.nb = Number(v); el.parentNode.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === el); }); }

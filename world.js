@@ -150,7 +150,7 @@
     s += '<line x1="' + g1[0] + '" y1="' + g1[1] + '" x2="' + g2[0] + '" y2="' + g2[1] + '" stroke="' + C.pink + '" stroke-width="3"/>';
     s += '<line x1="' + g2[0] + '" y1="' + g2[1] + '" x2="' + g2[0] + '" y2="' + (g2[1] + 18) + '" stroke="' + C.muted + '" stroke-width="1"/>';
     s += '<rect x="' + (g2[0] - 4) + '" y="' + (g2[1] + 18) + '" width="8" height="6" fill="' + C.warm + '"/>';
-    s += tag(gx + w / 2, gy + d / 2, 70, label, 17, C.navy, C.warm);
+    if (label) s += tag(gx + w / 2, gy + d / 2, 70, label, 17, C.navy, C.warm);
     return s;
   }
   function building(kind, pole, n) {
@@ -459,5 +459,57 @@
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) start(); });
 
-  window.OTWorld = { mount: mount, model: model };
+  /* ---------- Un bâtiment seul, sur son socle (page Club) ---------- */
+  var FOOT = { // emprise au sol + hauteur max (coordonnées du quartier)
+    social: [30, 30, 120, 160, 104], crea: [190, 30, 120, 100, 128], marques: [380, 26, 120, 114, 132],
+    photo: [520, 240, 90, 90, 150], video: [30, 440, 60, 60, 276], calendrier: [60, 590, 150, 20, 120]
+  };
+  function socle(gx, gy, w, d) {
+    var m = 16, x0 = gx - m, y0 = gy - m, x1 = gx + w + m, y1 = gy + d + m;
+    return poly([P(x0, y1), P(x1, y1), P(x1, y1, -14), P(x0, y1, -14)], '#0B1D4A') +
+      poly([P(x1, y0), P(x1, y1), P(x1, y1, -14), P(x1, y0, -14)], '#071437') +
+      poly([P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], '#13285F');
+  }
+  function frame(gx, gy, w, d, z) {
+    var xs = [], ys = [];
+    [[gx - 16, gy - 16], [gx + w + 16, gy - 16], [gx - 16, gy + d + 16], [gx + w + 16, gy + d + 16]].forEach(function (c) {
+      [-14, z].forEach(function (h) { var p = P(c[0], c[1], h); xs.push(p[0]); ys.push(p[1]); });
+    });
+    var x0 = Math.min.apply(null, xs) - 6, y0 = Math.min.apply(null, ys) - 6, x1 = Math.max.apply(null, xs) + 6, y1 = Math.max.apply(null, ys) + 6;
+    return x0.toFixed(0) + ' ' + y0.toFixed(0) + ' ' + (x1 - x0).toFixed(0) + ' ' + (y1 - y0).toFixed(0);
+  }
+  function poleSVG(pole) {
+    var kind = poleKind(pole.nom), n = (pole.membres || []).length, body = '', vb;
+    SOLIDS = []; LABELS = []; HITS = [];
+    if (kind && FOOT[kind]) {
+      var f = FOOT[kind];
+      building(kind, pole, n);
+      body = socle(f[0], f[1], f[2], f[3]) + SOLIDS.map(function (x) { return x[1]; }).join('');
+      vb = frame(f[0], f[1], f[2], f[3], n ? f[4] : 112);
+    } else {
+      // SPEED : un bout de piste et ses projecteurs ; autre pôle : une maison simple
+      var gx = 0, gy = 0, w = 150, d = 110;
+      body = socle(gx, gy, w, d);
+      if (kind === 'speed') {
+        body += poly([P(10, 24), P(140, 24), P(140, 86), P(10, 86)], C.pink);
+        [40, 55, 70].forEach(function (y) { var a = P(10, y), b = P(140, y); body += '<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '" stroke="#fff" stroke-opacity=".85" stroke-width="1.4"/>'; });
+        var lit = Math.min(4, n * 2);
+        [[6, 8], [144, 8], [6, 102], [144, 102]].forEach(function (q, i) {
+          var b2 = P(q[0], q[1]), t = P(q[0], q[1], 130), on = i < lit;
+          if (on) body += '<circle class="w-glow" cx="' + t[0] + '" cy="' + (t[1] + 50) + '" r="48" fill="url(#w-lamp)" opacity=".55"/>';
+          body += '<line x1="' + b2[0] + '" y1="' + b2[1] + '" x2="' + t[0] + '" y2="' + t[1] + '" stroke="' + C.muted + '" stroke-width="3"/><rect x="' + (t[0] - 11) + '" y="' + (t[1] - 10) + '" width="22" height="11" rx="2" fill="' + C.line2 + '"/>';
+          for (var j = 0; j < 3; j++) body += '<circle cx="' + (t[0] - 6 + j * 6) + '" cy="' + (t[1] - 4.5) + '" r="2.4" fill="' + (on ? '#F4F8FF' : '#3A4A78') + '"/>';
+        });
+        vb = frame(gx, gy, w, d, 140);
+      } else {
+        body += n ? box(30, 25, 90, 60, [0, 50, 70, 90][stageOf(n)], '#22397A', C.blue, [C.warm, 3, stageOf(n)]) : chantier(30, 25, 90, 60, '');
+        vb = frame(gx, gy, w, d, 112);
+      }
+    }
+    SOLIDS = []; LABELS = []; HITS = [];
+    return '<svg viewBox="' + vb + '" aria-hidden="true" class="pt-svg"><defs><radialGradient id="w-lamp"><stop offset="0" stop-color="#EAF2FF" stop-opacity=".55"/><stop offset="1" stop-color="#EAF2FF" stop-opacity="0"/></radialGradient></defs>' + body + '</svg>';
+  }
+  function poleStage(pole) { return stageOf((pole.membres || []).length); }
+
+  window.OTWorld = { mount: mount, model: model, poleSVG: poleSVG, poleStage: poleStage };
 })();

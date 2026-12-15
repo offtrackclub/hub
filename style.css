@@ -252,3 +252,15 @@ ul.todo li::before { content: ""; flex: none; width: 8px; height: 8px; margin-to
 .crew.ghost { border: 1px dashed var(--line2); border-radius: 16px; padding: 14px; margin-top: 14px; }
 .crew.ghost > .av { background: transparent; border: 2px dashed var(--pink); color: var(--pink); }
 .crew.ghost .btn { align-self: flex-start; margin-top: 4px; }
+
+/* Les pôles = les bâtiments du quartier (page Club) */
+.pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px 12px; border-radius: 16px; border: 2px solid transparent;
+  background: linear-gradient(#000D28, #0A1F55); color: var(--white); font: inherit; cursor: pointer; }
+.pt.on { border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255, 60, 134, .18); }
+.pt-art { width: 100%; height: 100px; display: flex; align-items: flex-end; justify-content: center; }
+.pt-svg { max-width: 100%; max-height: 100%; }
+.pt-name { font-family: AB; font-size: 16px; margin-top: 4px; }
+.pt-meta { font-size: 12px; color: var(--soft); }
+@media (prefers-reduced-motion: no-preference) { .pt.on .pt-art { animation: ptb .5s ease-out; } }
+@keyframes ptb { 40% { transform: translateY(-5px); } }
