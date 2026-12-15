@@ -421,7 +421,14 @@
     }
     if (visible && !document.hidden && !reduce) raf = requestAnimationFrame(loop);
   }
-  function start() { if (!raf && root && !reduce) { last = 0; raf = requestAnimationFrame(loop); } }
+  function start() { if (!raf && root && !reduce && visible) { last = 0; raf = requestAnimationFrame(loop); } }
+  var observer = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (en.target !== root) return;          // un ancien dessin retiré de la page ne compte plus
+      visible = en.isIntersecting;
+      if (visible) start();
+    });
+  }) : null;
 
   function mount(el, data) {
     if (!el) return;
@@ -444,9 +451,9 @@
       if (best) { say(root, best.sx, best.sy - 18, best.info, 3200); chatterT = 5; return; }
       for (var i = HITS.length - 1; i >= 0; i--) { var h = HITS[i]; if (p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h) { say(root, p.x, p.y, h.text, 3400); chatterT = 5; return; } }
     });
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (en) { visible = en[0].isIntersecting; if (visible) start(); }).observe(root);
-    }
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+    visible = true;
+    if (observer) { observer.disconnect(); observer.observe(root); }
     start();
     return M;
   }
