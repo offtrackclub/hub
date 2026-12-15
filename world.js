@@ -60,10 +60,22 @@
   function stageOf(n) { return n <= 0 ? 0 : n <= 2 ? 1 : n <= 4 ? 2 : 3; }
 
   /* ---------- Le modèle : qui fait quoi, points et niveau ---------- */
+  /** Une personne = un seul prénom : les « autres prénoms » de l'onglet Membres renvoient vers le prénom principal. */
+  function canonMap(data) {
+    var c = {};
+    (data.membres || []).forEach(function (m) {
+      if (!m.prenom) return;
+      c[norm(m.prenom)] = m.prenom;
+      (m.alias || []).forEach(function (a) { if (norm(a)) c[norm(a)] = m.prenom; });
+    });
+    return c;
+  }
+  function canonical(data, name) { var c = canonMap(data), k = norm(name); return c[k] || String(name || '').trim(); }
   function model(data) {
-    var people = {}, order = [];
+    var people = {}, order = [], canon = canonMap(data);
     function get(name) {
       var k = norm(name);
+      if (canon[k]) { name = canon[k]; k = norm(name); }
       if (!k || k === 'orga' || k === 'anonyme') return null;
       if (!people[k]) { people[k] = { name: String(name).trim(), key: k, poles: [], c2c: [], done: [], updates: 0, ideas: 0, helps: 0, chef: 0 }; order.push(k); }
       return people[k];
@@ -519,5 +531,11 @@
   }
   function poleStage(pole) { return stageOf((pole.membres || []).length); }
 
-  window.OTWorld = { mount: mount, model: model, poleSVG: poleSVG, poleStage: poleStage };
+  /** Le bonhomme d'une personne, qui court sur place (le même que dans le quartier). */
+  function avatar(name) {
+    var k = hash(name);
+    return '<svg class="mini-svg" viewBox="-9 -13 18 28" aria-hidden="true" style="--d:-' + ((k % 10) / 10).toFixed(1) + 's">' + personSVG(k) + '</svg>';
+  }
+
+  window.OTWorld = { mount: mount, model: model, poleSVG: poleSVG, poleStage: poleStage, avatar: avatar, canonical: canonical };
 })();

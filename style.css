@@ -283,3 +283,22 @@ ul.todo li::before { content: ""; flex: none; width: 8px; height: 8px; margin-to
 .theme.pole { background: var(--blue); color: var(--white); }
 .theme.club { background: var(--line2); color: var(--white); }
 .todo-club .link { align-self: flex-start; }
+
+/* Le bonhomme de chaque bénévole (Club), qui court sur place */
+.mini { flex: none; width: 48px; height: 60px; border-radius: 14px; background: linear-gradient(#0A1F55, #13285F); display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+.mini-svg { width: 36px; height: 56px; }
+@media (prefers-reduced-motion: no-preference) {
+  .mini-svg .w-l1, .mini-svg .w-l2, .mini-svg .w-arms { transform-box: fill-box; transform-origin: 50% 0%; animation: mrun .5s ease-in-out infinite alternate; animation-delay: var(--d); }
+  .mini-svg .w-l2 { animation-direction: alternate-reverse; }
+  .mini-svg .w-arms { animation-name: marm; }
+  .mini-svg { animation: mbob .25s ease-in-out infinite alternate; animation-delay: var(--d); }
+}
+@keyframes mrun { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+@keyframes marm { from { transform: rotate(14deg); } to { transform: rotate(-14deg); } }
+@keyframes mbob { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+/* Choisir son prénom dans la liste */
+.who { display: flex; flex-direction: column; gap: 6px; }
+.who-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow-y: auto; }
+.who-n { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--line2); background: transparent; color: var(--white); font: inherit; font-size: 14px; }
+.who-n.on { background: var(--pink); border-color: var(--pink); color: var(--navy); font-family: AB; }
+.since-wrap[hidden] { display: none; }

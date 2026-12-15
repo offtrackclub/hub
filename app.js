@@ -222,8 +222,14 @@
   /** Demande le prénom (pré-rempli avec le dernier utilisé). Résout avec le prénom, ou null. */
   var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   function monthLabel(ym) { var p = String(ym || '').split('-'); return p.length === 2 ? MOIS[Number(p[1]) - 1] + ' ' + p[0] : ''; }
+  function canon(name) { return window.OTWorld ? window.OTWorld.canonical(data, name) : String(name || '').trim(); }
+  function knownPeople() {
+    if (!window.OTWorld) return [];
+    return window.OTWorld.model(data).people.map(function (p) { return p.name; }).sort(function (a, b) { return a.localeCompare(b, 'fr'); });
+  }
   function knownSince(name) {
-    var k = norm(name), m = (data.membres || []).filter(function (x) { return norm(x.prenom) === k; })[0];
+    var k = norm(canon(name));
+    var m = (data.membres || []).filter(function (x) { return norm(x.prenom) === k && x.depuis; })[0];
     return m ? m.depuis : (norm(store.get('ot-depuis-nom', '')) === k ? store.get('ot-depuis', '') : '');
   }
   function sinceSelect(cur) {
@@ -243,20 +249,44 @@
         '<form class="box" role="dialog" aria-modal="true" aria-labelledby="sh-t" novalidate>' +
         '<h3 id="sh-t">' + esc(title) + '</h3>' +
         (text ? '<p class="muted small">' + esc(text) + '</p>' : '') +
-        '<label class="f">Ton prénom<input class="in" name="p" autocomplete="given-name" maxlength="40" required value="' + esc(prenom) + '" placeholder="ex. Camille"></label>' +
-        (withSince ? sinceSelect(knownSince(prenom)) : '') +
+        (function () {
+          var names = knownPeople(); if (!names.length) return '';
+          var me = norm(canon(prenom));
+          return '<div class="who"><span class="small muted">C\'est toi ? Touche ton prénom</span><div class="who-list">' +
+            names.map(function (n) { return '<button type="button" class="who-n' + (norm(n) === me ? ' on' : '') + '" data-name="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') + '</div></div>';
+        })() +
+        '<label class="f">' + (knownPeople().length ? 'Sinon, tape ton prénom' : 'Ton prénom') + '<input class="in" name="p" autocomplete="given-name" maxlength="40" required value="' + esc(canon(prenom)) + '" placeholder="ex. Camille"></label>' +
+        (withSince ? '<div class="since-wrap">' + sinceSelect(knownSince(prenom)) + '</div>' : '') +
         '<button class="btn" type="submit">' + esc(okLabel || 'Valider') + '</button>' +
         '<button class="btn line" type="button" data-x>Annuler</button></form>';
       sheetEl.hidden = false;
       var form = sheetEl.querySelector('form');
-      var input = form.querySelector('input');
-      setTimeout(function () { input.focus(); input.select(); }, 50);
+      var input = form.querySelector('input[name=p]');
+      var wrap = form.querySelector('.since-wrap'), sel = form.querySelector('select[name=since]');
+      // l'ancienneté n'est demandée qu'aux personnes dont on ne la connaît pas encore
+      function syncSince() {
+        if (!wrap) return;
+        var d = knownSince(input.value);
+        wrap.hidden = !!d;
+        if (d) sel.value = d;
+      }
+      form.querySelectorAll('.who-n').forEach(function (b) {
+        b.addEventListener('click', function () {
+          form.querySelectorAll('.who-n').forEach(function (x) { x.classList.toggle('on', x === b); });
+          input.value = b.getAttribute('data-name'); input.classList.remove('err'); syncSince();
+        });
+      });
+      input.addEventListener('input', function () {
+        form.querySelectorAll('.who-n').forEach(function (x) { x.classList.toggle('on', norm(x.getAttribute('data-name')) === norm(canon(input.value))); });
+        syncSince();
+      });
+      syncSince();
+      if (!knownPeople().length) setTimeout(function () { input.focus(); input.select(); }, 50);
       function close(v) { sheetEl.hidden = true; sheetEl.innerHTML = ''; resolve(v); }
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        var v = input.value.trim();
+        var v = canon(input.value.trim());
         if (v.length < 2) { input.classList.add('err'); return; }
-        var sel = form.querySelector('select[name=since]');
         if (sel && !sel.value) {
           sel.classList.add('err'); sel.focus();
           var hint = sel.parentNode.querySelector('.small'); if (hint) { hint.textContent = 'Choisis le mois où tu es arrivé au club.'; hint.style.color = 'var(--pink)'; }
@@ -354,24 +384,13 @@
     var open = data.sujets.filter(function (s) { return !s.done && !s.benevoles.length; }).length;
     var openClub = ((data.todo && data.todo.taches) || []).filter(function (t) { return !t.aide.length; }).length;
     var empty = (data.poles || []).filter(function (p) { return !(p.membres || []).length; }).map(function (p) { return p.nom; });
-    var h, sub, href, label;
-    if (open) {
-      h = open > 1 ? open + ' tâches du C2C n\'attendent que toi.' : 'Une tâche du C2C n\'attend que toi.';
-      sub = 'Prends-en une : ton bonhomme rejoint la piste, tu gagnes tes premiers badges et tout le quartier monte de niveau.';
-      href = '#/todo/C2C'; label = 'Je prends une tâche';
-    } else if (empty.length) {
-      h = 'Le pôle ' + empty[0] + ' est encore en chantier.';
-      sub = 'Il n\'attend que son premier membre pour sortir de terre. Dis à l\'orga que tu veux en être.';
-      href = '#/club'; label = 'Voir les pôles';
-    } else if (openClub) {
-      h = openClub > 1 ? openClub + ' chantiers du club cherchent un coup de main.' : 'Un chantier du club cherche un coup de main.';
-      sub = 'Une heure de ton temps suffit souvent. Ton prénom rejoint l\'équipe, ton bonhomme le quartier.';
-      href = '#/todo'; label = 'Je file un coup de main';
-    } else {
-      h = 'Tout le monde est sur le pont.';
-      sub = 'Une idée pour le club ? Elle plantera un arbre dans le quartier.';
-      href = '#/infos/idees'; label = 'Proposer une idée';
-    }
+    var h = 'OFFTRACK vit et grandit grâce à ses membres !';
+    var sub = 'En nous rejoignant tu gagnes : des RP assurés à tes prochaines courses, des dossards et vêtements gratuits, ainsi qu\'une place au paradis.';
+    var href, label;
+    if (open) { href = '#/todo/C2C'; label = 'Je prends une tâche du C2C'; }
+    else if (openClub) { href = '#/todo'; label = 'Je file un coup de main'; }
+    else if (empty.length) { href = '#/club'; label = 'Voir les pôles'; }
+    else { href = '#/infos/idees'; label = 'Proposer une idée'; }
     var crew = M.people, faces = crew.slice(0, 5).map(function (p) { return av(p.name); }).join('');
     var names = crew.slice(0, 2).map(function (p) { return p.name; });
     var proof = crew.length ? names.join(', ') + (crew.length > 2 ? ' et ' + (crew.length - 2) + ' autres font' : crew.length > 1 ? ' font' : ' fait') + ' déjà grandir le quartier.' : 'Sois le premier à faire grandir le quartier.';
@@ -420,7 +439,7 @@
       if (p.ideas) does.push(plural(p.ideas, 'idée', 'idées'));
       var bs = p.poles.map(function (n) { return badge({ label: n, icon: 'poles', col: 'blue', desc: 'Membre du pôle ' + n }); }).join('') +
         BADGES.filter(function (b) { return b.test(p); }).map(function (b) { return badge(b); }).join('');
-      return '<div class="crew">' + av(p.name) + '<div class="crew-tx"><div class="crew-top"><b>' + esc(p.name) + '</b><span class="lvl">NIV. ' + p.level + '</span></div>' +
+      return '<div class="crew"><span class="mini">' + (window.OTWorld ? window.OTWorld.avatar(p.name) : '') + '</span><div class="crew-tx"><div class="crew-top"><b>' + esc(p.name) + '</b><span class="lvl">NIV. ' + p.level + '</span></div>' +
         '<div class="crew-xp"><i style="width:' + pct + '%"></i></div>' +
         '<p>' + esc(does.join(' · ')) + '</p><div class="bdgs">' + bs + '</div></div></div>';
     }).join('');
