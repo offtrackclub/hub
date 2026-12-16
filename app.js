@@ -367,14 +367,11 @@
       '<div class="stat"><b>' + done + '/' + data.sujets.length + '</b><span>tâches C2C bouclées</span></div></div></section>' +
       errorBox() +
       '<section class="section"><h2>TU VEUX…</h2>' +
-      '<a class="go" href="#/infos/agenda">' + ic('cal') + '<span class="tx"><b>Connaître l\'agenda du club</b><span>' + esc(nextEventLabel()) + '</span></span>' + ICON.chev + '</a>' +
       (full ? '' : '<a class="go main" href="#/inscription">' + ic('flag', 'w') + '<span class="tx"><b>Inscrire ton équipe au C2C</b><span>Avec le code donné par l\'orga</span></span>' + ICON.chev + '</a>') +
       '<a class="go" href="#/todo">' + ic('heart', 'p') + '<span class="tx"><b>Filer un coup de main</b><span>' +
-      (open ? esc(plural(open, 'tâche cherche', 'tâches cherchent')) + ' des bénévoles' : 'Toutes les tâches ont quelqu\'un') + '</span></span>' + ICON.chev + '</a>' +
-      '<a class="go" href="#/club">' + ic('poles') + '<span class="tx"><b>Savoir qui fait quoi au club</b><span>Les pôles, les bénévoles, les chantiers 2027</span></span>' + ICON.chev + '</a>' +
-      '<a class="go" href="#/infos">' + ic('run') + '<span class="tx"><b>Bien démarrer au club</b><span>SPEED, SOCIAL, Strava, Instagram</span></span>' + ICON.chev + '</a>' +
-      '<a class="go" href="#/infos/idees">' + ic('bulb') + '<span class="tx"><b>Proposer une idée</b></span>' + ICON.chev + '</a>' +
-      '<a class="go" href="#/infos/kit">' + ic('down') + '<span class="tx"><b>Faire un visuel du club</b><span>Logos, polices et couleurs</span></span>' + ICON.chev + '</a>' +
+      (open ? esc(plural(open, 'tâche cherche', 'tâches cherchent')) + ' quelqu\'un' : 'Toutes les tâches ont quelqu\'un') + '</span></span>' + ICON.chev + '</a>' +
+      '<a class="go" href="#/club">' + ic('poles') + '<span class="tx"><b>Savoir qui fait quoi au club</b><span>Les pôles, les membres, les chantiers 2027</span></span>' + ICON.chev + '</a>' +
+      '<a class="go" href="#/c2c">' + ic('flag') + '<span class="tx"><b>Découvrir le Coast to Coast</b><span>Le parcours, le week-end, les équipes</span></span>' + ICON.chev + '</a>' +
       '</section>';
   }
 
@@ -390,7 +387,7 @@
     if (open) { href = '#/todo/C2C'; label = 'Je prends une tâche du C2C'; }
     else if (openClub) { href = '#/todo'; label = 'Je file un coup de main'; }
     else if (empty.length) { href = '#/club'; label = 'Voir les pôles'; }
-    else { href = '#/infos/idees'; label = 'Proposer une idée'; }
+    else { href = '#/club'; label = 'Voir les pôles'; }
     var crew = M.people, faces = crew.slice(0, 5).map(function (p) { return av(p.name); }).join('');
     var names = crew.slice(0, 2).map(function (p) { return p.name; });
     var proof = crew.length ? names.join(', ') + (crew.length > 2 ? ' et ' + (crew.length - 2) + ' autres font' : crew.length > 1 ? ' font' : ' fait') + ' déjà grandir le quartier.' : 'Sois le premier à faire grandir le quartier.';
@@ -407,7 +404,6 @@
     { id: 'finisher', label: 'Finisher', icon: 'check', col: 'white', desc: 'Boucler une tâche', test: function (p) { return p.done.length > 0; } },
     { id: 'suisse', label: 'Couteau suisse', icon: 'star', col: 'warm', desc: 'Être sur deux tâches ou plus', test: function (p) { return p.c2c.length >= 2 || (p.poles.length > 0) + (p.c2c.length > 0) + (p.helps > 0) + (p.ideas > 0) + (p.updates > 0) >= 3; } },
     { id: 'reporter', label: 'Reporter', icon: 'pen', col: 'blue', desc: 'Poster une mise à jour', test: function (p) { return p.updates > 0; } },
-    { id: 'idee', label: 'Idée lumineuse', icon: 'bulb', col: 'warm', desc: 'Proposer une idée', test: function (p) { return p.ideas > 0; } },
     { id: 'main', label: 'Coup de main', icon: 'heart', col: 'pink', desc: 'Aider sur la to-do du club', test: function (p) { return p.helps > 0; } },
     { id: 'chef', label: 'Chef de chantier', icon: 'hammer', col: 'white', desc: 'Porter un chantier du club', test: function (p) { return p.chef > 0; } },
     { id: 'fondateur', label: 'De la première heure', icon: 'star', col: 'pink', desc: 'Au club depuis sa création, en janvier 2025', test: function (p) { return p.depuis && p.depuis <= '2025-01'; } },
@@ -436,7 +432,6 @@
       if (p.c2c.length) does.push('C2C : ' + p.c2c.join(', '));
       if (p.chef) does.push(plural(p.chef, 'tâche de la to-do', 'tâches de la to-do'));
       if (p.helps) does.push(plural(p.helps, 'coup de main', 'coups de main'));
-      if (p.ideas) does.push(plural(p.ideas, 'idée', 'idées'));
       var bs = p.poles.map(function (n) { return badge({ label: n, icon: 'poles', col: 'blue', desc: 'Membre du pôle ' + n }); }).join('') +
         BADGES.filter(function (b) { return b.test(p); }).map(function (b) { return badge(b); }).join('');
       return '<div class="crew"><span class="mini">' + (window.OTWorld ? window.OTWorld.avatar(p.name) : '') + '</span><div class="crew-tx"><div class="crew-top"><b>' + esc(p.name) + '</b><span class="lvl">NIV. ' + p.level + '</span></div>' +
@@ -444,7 +439,7 @@
         '<p>' + esc(does.join(' · ')) + '</p><div class="bdgs">' + bs + '</div></div></div>';
     }).join('');
     var more = list.length > 8 ? '<button class="btn ghost sm" data-act="allcrew">' + (ui.allCrew ? 'Voir moins' : 'Voir les ' + (list.length - 8) + ' autres') + '</button>' : '';
-    return '<section class="section" id="benevoles"><h2>LES BÉNÉVOLES</h2>' +
+    return '<section class="section" id="benevoles"><h2>LES MEMBRES</h2>' +
       '<p class="small muted">Ceux qui font tourner OFFTRACK. Chaque coup de main fait grandir le quartier et rapporte des badges.</p>' +
       (rows || '<p class="empty">Personne pour l\'instant.</p>') + more +
       '<div class="crew ghost"><span class="av">?</span><div class="crew-tx"><div class="crew-top"><b>TA PLACE EST ICI</b></div>' +
@@ -482,7 +477,7 @@
 
     var M = window.OTWorld ? window.OTWorld.model(data) : null;
     if (sub === 'benevoles') setTimeout(function () { var k = document.getElementById('benevoles'); if (k) k.scrollIntoView(); }, 30);
-    return header('LE CLUB', 'Les pôles, les bénévoles et les chantiers 2027.') + demoBanner() + errorBox() +
+    return header('LE CLUB', 'Les pôles, les membres et les chantiers 2027.') + demoBanner() + errorBox() +
       '<section class="section"><div class="row-title"><h2 class="sec-title">LES PÔLES</h2><small>Touche un bâtiment</small></div>' + bubbles + panel + '</section>' +
       (M ? crewBlock(M) : '') +
       '<section class="section"><h2>CHANTIERS 2027</h2>' + ch + '</section>';
@@ -571,7 +566,7 @@
       '<nav class="tabs" aria-label="Coast to Coast">' +
       '<a href="#/c2c" class="on">Le projet</a>' +
       '<a href="#/todo/C2C">To Do C2C</a>' +
-      '<a href="#/club/benevoles">Bénévoles</a></nav>' + errorBox();
+      '<a href="#/club/benevoles">Membres</a></nav>' + errorBox();
   }
 
   function viewC2C() {
@@ -828,25 +823,10 @@
       '<section class="section"><div class="socials">' +
       '<a class="soc" href="' + esc(L.strava || 'https://www.strava.com/') + '" target="_blank" rel="noopener">' + ICON.strava + '<span><b>Strava</b><span>Le club, ses events, ses runs</span></span></a>' +
       '<a class="soc" href="' + INSTA + '" target="_blank" rel="noopener">' + ICON.insta + '<span><b>Instagram</b><span>@offtrack.club</span></span></a></div></section>' +
-      '<section class="section" id="agenda"><h2>AGENDA</h2>' +
-      (ag.events.length ? ag.events.map(function (e) { return ev(e, false); }).join('') : '<p class="empty">Rien de prévu pour l\'instant.</p>') +
-      (ag.courses.length ? '<span class="label" style="margin-top:8px">Courses où on va</span>' + ag.courses.map(function (e) { return ev(e, true); }).join('') : '') + '</section>' +
-      ideasSection() +
-      '<section class="section" id="kit"><h2>KIT DA</h2><p class="small muted">Pour que tous les visuels du club parlent la même langue.</p>' +
-      '<div class="swatches">' +
-      '<div><i style="background:#000D28;border:1px solid var(--line2)"></i>Bleu nuit<br>#000D28</div>' +
-      '<div><i style="background:#0056CB"></i>Bleu élec.<br>#0056CB</div>' +
-      '<div><i style="background:#FF3C86"></i>Rose<br>#FF3C86</div>' +
-      '<div><i style="background:#FFFFFF"></i>Blanc<br>#FFFFFF</div></div>' +
-      '<p class="small muted">Règle : fond bleu nuit, bleu électrique en couleur secondaire, rose en touche. Gros titres en Archivo Black Italic, le reste en Archivo Regular.</p>' +
-      '<a class="dl" href="img/logo.png" download="OFFTRACK-logo-blanc.png">Logo OFFTRACK (PNG, blanc)<svg aria-hidden="true" viewBox="0 0 24 24">' + ICON.down + '</svg></a>' +
-      '<a class="dl" href="https://fonts.google.com/specimen/Archivo" target="_blank" rel="noopener">Police Archivo (gratuite, Google Fonts)<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' +
-      '<p class="small muted">Titres en Archivo Black Italic, texte en Archivo Regular. Les fichiers exacts du club sont dans le dossier OFFTRACK : demande-les à l\'orga.</p></section>' +
       '<section class="section"><div class="card line" style="border:1px dashed var(--blue);gap:12px"><h2 style="font-size:18px">L\'APP SUR TON IPHONE</h2>' +
       '<span class="step"><span class="num">1</span>Ouvre ce site dans Safari</span>' +
       '<span class="step"><span class="num">2</span>Touche Partager, en bas de l\'écran</span>' +
       '<span class="step"><span class="num">3</span>Choisis « Sur l\'écran d\'accueil »</span></div></section>';
-    if (sub === 'kit' || sub === 'agenda' || sub === 'idees') setTimeout(function () { var k = document.getElementById(sub); if (k) k.scrollIntoView(); }, 30);
     return html;
   }
 
