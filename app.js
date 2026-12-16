@@ -210,11 +210,11 @@
         function strip(list) { return list.filter(function (x) { return names.indexOf(norm(x)) < 0; }); }
         var m = old || { alias: [], _tok: 'demo' + Date.now() };
         if (!old) data.membres.push(m);
-        m.prenom = n; m.depuis = b.depuis; m.avatar = b.avatar || ''; m.pole = b.pole || '';
+        m.prenom = n; m.depuis = b.depuis; m.avatar = b.avatar || ''; m.pole = String(b.pole || '').split('\n').filter(String).join(', ');
         var c2c = String(b.c2c || '').split('\n').filter(String), club = String(b.club || '').split('\n').filter(String);
         data.sujets.forEach(function (x) { x.benevoles = strip(x.benevoles); if (c2c.indexOf(x.id) >= 0 && !x.done) x.benevoles.push(n); });
         data.todo.taches.forEach(function (t) { t.aide = strip(t.aide); if (club.indexOf(t.tache) >= 0) t.aide.push(n); });
-        data.poles.forEach(function (p) { p.membres = strip(p.membres); if (m.pole && norm(p.nom) === norm(m.pole)) p.membres.push(n); });
+        data.poles.forEach(function (p) { p.membres = strip(p.membres); if (hasName(polesOf(m), p.nom)) p.membres.push(n); });
         demoRebuild();
         return { prenom: n, token: m._tok };
       case 'checkCode':
@@ -465,7 +465,7 @@
       var pct = next ? Math.max(6, Math.round((p.points - prev) / (next - prev) * 100)) : 100;
       var does = [];
       if (p.depuis) does.push('Au club depuis ' + monthLabel(p.depuis));
-      if (p.poles.length) does.push('Pôle ' + p.poles.join(', '));
+      if (p.poles.length) does.push((p.poles.length > 1 ? 'Pôles ' : 'Pôle ') + p.poles.join(', '));
       if (p.c2c.length) does.push('C2C : ' + p.c2c.join(', '));
       if (p.club.length) does.push('Club : ' + p.club.join(', '));
       var bs = p.poles.map(function (n) { return badge({ label: n, icon: 'poles', col: 'blue', desc: 'Membre du pôle ' + n }); }).join('') +
@@ -527,6 +527,8 @@
     var k = norm(canon(name));
     return (data.membres || []).filter(function (m) { return norm(m.prenom) === k; })[0] || null;
   }
+  /** Les pôles d'un membre : « SPEED, CRÉA » dans le Sheet. */
+  function polesOf(m) { return String((m && m.pole) || '').split(/[,\n]/).map(function (x) { return x.trim(); }).filter(String); }
   function openWizard(opts) {
     opts = opts || {};
     var W = window.OTWorld; if (!W) return;
@@ -536,15 +538,20 @@
     if (editName && !mem) editName = '';                       // profil plus dans le Sheet : on repart de zéro
     var st = {
       step: 0, prenom: editName || '', look: (mem && W.parseLook(mem.avatar)) || W.lookFromHash(String(Date.now())),
-      pole: mem ? (mem.pole || '') : '', depuis: mem ? (mem.depuis || '') : '',
+      poles: polesOf(mem), depuis: mem ? (mem.depuis || '') : '',
       c2c: {}, code: opts.code || '', err: ''
     };
     if (editName) {
       data.sujets.forEach(function (s) { if (!s.done && hasName(s.benevoles, editName)) st.c2c[s.id] = true; });
     }
-    if (opts.pole) st.pole = opts.pole;
+    // tant que l'ancien script Google tourne, il n'accepte qu'un pôle par personne
+    function togglePole(nom) {
+      if (hasName(st.poles, nom)) st.poles = st.poles.filter(function (x) { return norm(x) !== norm(nom); });
+      else st.poles = data.multiPoles ? st.poles.concat(nom) : [nom];
+    }
+    if (opts.pole && !hasName(st.poles, opts.pole)) togglePole(opts.pole);
     if (opts.c2c) st.c2c[opts.c2c] = true;
-    var L = W.LOOK, STEPS = ['Ton bonhomme', 'Ton pôle', 'Tes tâches', 'Au club depuis'];
+    var L = W.LOOK, STEPS = ['Ton bonhomme', data.multiPoles ? 'Tes pôles' : 'Ton pôle', 'Tes tâches', 'Au club depuis'];
 
     function swatches(key, colors) {
       return '<div class="sw-row">' + colors.map(function (c, i) {
@@ -566,12 +573,12 @@
           '<span class="label">Accessoire</span>' + choices('a', ['Aucun', 'Casquette', 'Bandeau']);
       }
       if (st.step === 1) {
-        return '<p class="small muted">Les pôles font tourner le club. Rejoins-en un si tu veux, ton bonhomme se baladera devant son bâtiment.</p>' +
+        return '<p class="small muted">Les pôles font tourner le club. ' + (data.multiPoles ? 'Choisis-en un ou plusieurs si tu veux, ton bonhomme se baladera devant l\'un de leurs bâtiments.' : 'Rejoins-en un si tu veux, ton bonhomme se baladera devant son bâtiment.') + '</p>' +
           '<div class="wz-poles">' + (data.poles || []).map(function (p) {
-            return '<button type="button" class="wz-pole' + (norm(st.pole) === norm(p.nom) ? ' on' : '') + '" data-pole="' + esc(p.nom) + '"><span class="wz-art">' + W.poleSVG(p) + '</span>' +
+            return '<button type="button" class="wz-pole' + (hasName(st.poles, p.nom) ? ' on' : '') + '" aria-pressed="' + hasName(st.poles, p.nom) + '" data-pole="' + esc(p.nom) + '"><span class="wz-art">' + W.poleSVG(p) + '</span>' +
               '<b>' + esc(p.nom) + '</b><span>' + esc(p.objectif || '') + '</span></button>';
           }).join('') + '</div>' +
-          '<button type="button" class="ch wide' + (!st.pole ? ' on' : '') + '" data-pole="">Pas de pôle pour l\'instant</button>';
+          '<button type="button" class="ch wide' + (!st.poles.length ? ' on' : '') + '" data-pole="">Pas de pôle pour l\'instant</button>';
       }
       if (st.step === 2) {
         var items = todoItems().filter(function (it) { return !it.done; });
@@ -591,7 +598,7 @@
       return '<p class="small muted">Ton ancienneté rapporte de l\'XP et des badges.</p>' +
         sinceSelect(st.depuis).replace('<span class="small muted">Ton ancienneté rapporte de l\'XP et des badges.</span>', '') +
         '<div class="wz-recap">' + W.avatar(st.prenom, st.look) + '<span><b>' + esc(st.prenom) + '</b>' +
-        esc([st.pole ? 'Pôle ' + st.pole : 'Sans pôle', plural(Object.keys(st.c2c).length, 'tâche', 'tâches')].join(' · ')) + '</span></div>';
+        esc([st.poles.length ? (st.poles.length > 1 ? 'Pôles ' : 'Pôle ') + st.poles.join(', ') : 'Sans pôle', plural(Object.keys(st.c2c).length, 'tâche', 'tâches')].join(' · ')) + '</span></div>';
     }
     var lastStep = -1;
     function draw() {
@@ -617,7 +624,7 @@
     sheetEl.onclick = function (e) {
       var t = e.target.closest('button'); if (!t || !sheetEl.contains(t)) return;
       if (t.dataset.k) { st.look[t.dataset.k] = Number(t.dataset.v); draw(); return; }
-      if (t.hasAttribute('data-pole')) { st.pole = t.getAttribute('data-pole'); draw(); return; }
+      if (t.hasAttribute('data-pole')) { var pn = t.getAttribute('data-pole'); if (pn) togglePole(pn); else st.poles = []; draw(); return; }
       if (t.hasAttribute('data-key')) {
         var k = t.getAttribute('data-key'); st.err = '';
         if (st.c2c[k]) delete st.c2c[k];
@@ -642,7 +649,7 @@
       }
     };
     function submit() {
-      var body = { action: 'profile', prenom: st.prenom, avatar: W.lookCode(st.look), pole: st.pole, depuis: st.depuis,
+      var body = { action: 'profile', prenom: st.prenom, avatar: W.lookCode(st.look), pole: st.poles.join('\n'), depuis: st.depuis,
         c2c: Object.keys(st.c2c).join('\n'), club: '' };
       if (editName) { body.ancien = editName; if (st.code) body.code = st.code; else if (me && norm(me.prenom) === norm(editName)) body.token = me.token; }
       var btn = sheetEl.querySelector('[data-wz=next]'); btn.disabled = true; btn.textContent = 'Envoi…';

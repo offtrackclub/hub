@@ -374,17 +374,18 @@
     var list = M.people.slice(0, 26);
     list.forEach(function (p, i) {
       var role = p.c2c.length ? 'run' : p.poles.length ? 'pole' : 'club';
-      var zoneKey = role === 'pole' ? (poleKind(p.poles[0]) || 'club') : 'club';
+      // plusieurs pôles : le bonhomme se balade devant l'un d'eux, tiré au sort à chaque visite
+      var zoneKeys = role === 'pole' ? p.poles.map(function (n) { return poleKind(n) || 'club'; }) : ['club'];
       var prev = seen[p.key];
-      var a = prev && prev.role === role ? prev : null;
+      var a = prev && prev.role === role && (role === 'run' || zoneKeys.indexOf(prev.zoneKey) >= 0) ? prev : null;
       if (!a) {
         var k = hash(p.name);
         a = { key: p.key, name: p.name, role: role, k: k, el: null };
         if (role === 'run') { a.t = (k % 100) / 100; a.lane = 90 + (k % 3) * 12; a.speed = rand(0.010, 0.016); }
-        else { a.zone = ZONES[zoneKey] || ZONES.club; var s = pickIn(a.zone); a.x = s[0]; a.y = s[1]; a.wait = rand(0, 3); a.target = null; }
+        else { a.zoneKey = zoneKeys[Math.floor(Math.random() * zoneKeys.length)]; a.zone = ZONES[a.zoneKey] || ZONES.club; var s = pickIn(a.zone); a.x = s[0]; a.y = s[1]; a.wait = rand(0, 3); a.target = null; }
       }
       a.look = p.look;
-      a.info = p.name + (p.c2c.length ? ' · C2C : ' + p.c2c[0] : p.club.length ? ' · ' + p.club[0] : p.poles.length ? ' · pôle ' + p.poles.join(', ') : '');
+      a.info = p.name + (p.c2c.length ? ' · C2C : ' + p.c2c[0] : p.club.length ? ' · ' + p.club[0] : p.poles.length ? (p.poles.length > 1 ? ' · pôles ' : ' · pôle ') + p.poles.join(', ') : '');
       a.phase = a.phase || Math.random() * 6;
       keep[p.key] = a;
     });

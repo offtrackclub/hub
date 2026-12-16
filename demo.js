@@ -1,5 +1,6 @@
 // Données fictives, utilisées seulement quand API_URL est vide dans config.js.
 window.OT_DEMO = {
+ "multiPoles": true,
  "generatedAt": "2026-12-15T14:31:12.701Z",
  "c2c": {
   "date": "2027-05-29",
