@@ -13,7 +13,9 @@ window.OT_DEMO = {
    "Les Embruns",
    "Coast Busters",
    "La Marée Haute"
-  ]
+  ],
+  "dateLimite": "2027-04-29",
+  "equipesListe": [{"nom": "Les Mouettes", "prevus": 6, "signes": 6, "terminee": true}, {"nom": "Pace & Love", "prevus": 8, "signes": 5, "terminee": false}, {"nom": "Run Malo Run", "prevus": 5, "signes": 5, "terminee": true}, {"nom": "Les Embruns", "prevus": 7, "signes": 2, "terminee": false}, {"nom": "Coast Busters", "prevus": 6, "signes": 0, "terminee": false}, {"nom": "La Marée Haute", "prevus": 6, "signes": 4, "terminee": false}]
  },
  "sujets": [
   {

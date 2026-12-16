@@ -131,10 +131,11 @@
 
   /* ---------- Mode démo : mêmes réponses que le script, en mémoire ---------- */
 
+  var demoTeam = ['Camille', 'Tom'];
   function demoGet(p) {
     if (p.action === 'team') {
       if (p.token !== 'demo0000team') throw new Error("Ce lien d'équipe n'existe pas. Vérifie-le auprès de ton capitaine.");
-      return { nom: 'Équipe démo', coureursPrevus: 6, coureursInscrits: 2, max: 8, waiverUrl: 'https://example.com/waiver', waiverVersion: 'v1' };
+      var dp = demoTeam; return { nom: 'Équipe démo', coureursPrevus: 6, coureursInscrits: dp.length, signataires: dp.slice(), terminee: dp.length >= 6, max: 6, dateLimite: '2027-04-29', waiverUrl: 'https://example.com/decharge', waiverVersion: 'v1', briefingUrl: 'https://example.com/briefing' };
     }
     return JSON.parse(JSON.stringify(data));
   }
@@ -202,10 +203,12 @@
       case 'registerTeam':
         if (data.c2c.equipes >= data.c2c.limite) throw new Error('Le C2C est complet.');
         data.c2c.equipes++; data.c2c.equipesNoms.push(String(b.equipe).trim());
+        data.c2c.equipesListe.push({ nom: String(b.equipe).trim(), prevus: b.nb, signes: 0, terminee: false });
         return { equipe: String(b.equipe).trim(), token: 'demo0000team', rang: data.c2c.equipes, limite: data.c2c.limite };
       case 'registerRunner':
-        if (!b.waiver) throw new Error('Tu dois lire et accepter le waiver pour courir.');
-        return { equipe: 'Équipe démo', inscrits: 3 };
+        if (!b.waiver) throw new Error('Tu dois lire le briefing et accepter la décharge pour courir.');
+        demoTeam.push(need(b.prenom));
+        return { equipe: 'Équipe démo', inscrits: demoTeam.length };
     }
     throw new Error('Action inconnue.');
   }
@@ -831,9 +834,19 @@
     '<text x="186" y="200" fill="#7F8BA8" font-family="AR, Archivo, sans-serif" font-size="9" letter-spacing="1">NORMANDIE</text>' +
     '<text x="40" y="150" fill="#3E5182" font-family="AR, Archivo, sans-serif" font-size="9" letter-spacing="1">LA MANCHE</text></svg>';
 
+  /** Pastille d'état d'une équipe : terminée quand tous ses coureurs ont signé. */
+  function statut(ok) { return '<span class="st ' + (ok ? 'ok' : 'wip') + '">' + (ok ? 'Inscription terminée' : 'Inscription en cours') + '</span>'; }
+  var DATE_LIMITE = '2027-04-29';
+  function limiteTxt(iso) { var p = String(iso || (data && data.c2c && data.c2c.dateLimite) || DATE_LIMITE).split('-').map(Number);
+    return (p[2] === 1 ? '1er' : p[2]) + ' ' + ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][p[1] - 1]; }
+
   function viewProjet() {
     var c = data.c2c;
-    var teams = c.equipesNoms && c.equipesNoms.length
+    var teams = c.equipesListe && c.equipesListe.length
+      ? '<div>' + c.equipesListe.map(function (e) {
+        return '<div class="team-row"><span class="tn"><b>' + esc(e.nom) + '</b><span>' + esc(plural(e.signes, 'signature', 'signatures')) + ' sur ' + e.prevus + '</span></span>' + statut(e.terminee) + '</div>';
+      }).join('') + '</div>'
+      : c.equipesNoms && c.equipesNoms.length
       ? '<div class="chips">' + c.equipesNoms.map(function (n) { return '<span class="chip">' + esc(n) + '</span>'; }).join('') + '</div>'
       : '<p class="muted small">Les premières équipes arrivent bientôt.</p>';
     return c2cTop('projet') +
@@ -845,14 +858,14 @@
       '<section class="section" style="padding-left:20px;padding-right:20px;gap:12px">' +
       '<p>Le 29 mai, tu pars de Cherbourg avec un seul objectif : rejoindre Saint-Malo avant que le soleil se couche.</p>' +
       '<p>Pas de parcours imposé. Avec ton équipe, tu traces ta route, tu choisis qui court quoi et quand, et au moins un véhicule vous suit.</p>' +
-      '<p>L\'équipe, c\'est 5 à 8 personnes, avec au moins 2 filles ou 2 garçons.</p>' +
+      '<p>L\'équipe, c\'est 5 à 8 personnes, avec au moins 2 filles et 2 garçons, et au moins 2 conducteurs.</p>' +
       '<p>La course est gratuite, ouverte à tous, et sera là pour mettre à l\'épreuve ton sens de l\'aventure, de la gestion, et du rythme.</p></section>' +
       '<section class="section" style="padding-left:20px;padding-right:20px;gap:0"><span class="label pink" style="margin-bottom:6px">Au programme</span>' +
-      '<div class="prog"><span>VENDREDI SOIR</span>Accueil des équipes et briefing à Cherbourg</div>' +
-      '<div class="prog"><span>SAMEDI</span>Course et after run à Saint-Malo</div>' +
-      '<div class="prog"><span>DIMANCHE</span>Brunch et free time</div></section>' +
+      '<div class="prog"><span>VENDREDI SOIR</span>Accueil des participants à Cherbourg</div>' +
+      '<div class="prog"><span>SAMEDI</span>La course, de Cherbourg à Saint-Malo</div>' +
+      '<div class="prog"><span>DIMANCHE</span>Temps libre à Saint-Malo</div></section>' +
       '<section class="section"><div class="card"><span class="label">Checklist par équipe</span><p class="small muted">Chaque équipe s\'en occupe pour elle-même.</p>' +
-      '<ul class="todo"><li>Réserver le véhicule</li><li>Réserver les logements : vendredi soir à Cherbourg, samedi soir à Saint-Malo</li><li>Construire l\'itinéraire</li><li>Chaque coureur remplit sa fiche et signe le waiver</li></ul></div></section>' +
+      '<ul class="todo"><li>Réserver le véhicule, et prévoir au moins 2 conducteurs</li><li>Réserver les logements : vendredi soir à Cherbourg, samedi soir à Saint-Malo</li><li>Construire l\'itinéraire</li><li>Chaque coureur remplit sa fiche et signe la décharge, au plus tard le ' + limiteTxt() + '</li></ul></div></section>' +
       '<section class="section"><div class="card"><span class="label">Équipes inscrites · ' + c.equipes + '/' + c.limite + '</span>' + teams + '</div>' +
       '<p style="padding:0 4px">Un conseil ? <span style="color:var(--pink)">Choisis bien ton équipe.</span> Une question ? On y répond en DM.</p></section>';
   }
@@ -883,14 +896,17 @@
       '<span class="bar"><span style="width:' + Math.min(100, Math.round(c.equipes / Math.max(1, c.limite) * 100)) + '%"></span></span></div></section>';
     if (r.step === 'done' && r.result) {
       var link = location.href.split('#')[0] + '#/equipe/' + r.result.token;
-      var wa = 'https://wa.me/?text=' + encodeURIComponent('Notre équipe ' + r.result.equipe + ' est inscrite au Coast to Coast ! Remplis ta fiche coureur et signe le waiver ici : ' + link);
+      var wa = 'https://wa.me/?text=' + encodeURIComponent('Notre équipe ' + r.result.equipe + ' est inscrite au Coast to Coast !\n\n' +
+        (data.liens.briefing && data.liens.waiver ? '1. Lis le briefing : ' + data.liens.briefing + '\n2. Lis la décharge : ' + data.liens.waiver + '\n3. Remplis ta fiche et signe ici, au plus tard le ' : 'Lis le briefing et la décharge, remplis ta fiche et signe ici, au plus tard le ') + limiteTxt() + ' : ' + link);
       return top + '<section class="section"><div class="success pop"><h2>C\'EST PARTI !</h2>' +
         '<p>' + esc(r.result.equipe) + ' est inscrite. Vous êtes la ' + r.result.rang + (r.result.rang === 1 ? 're' : 'e') + ' équipe sur ' + r.result.limite + '.</p>' +
-        '<p class="small">Envoie ce lien à tes coureurs : chacun remplit sa fiche (nom, téléphone, proche à prévenir) et signe le waiver. Toi aussi !</p>' +
+        '<p class="small">Pour l\'instant, ton inscription est <b>en cours</b>. Envoie ce lien à tes coureurs : chacun lit le briefing et la décharge, remplit sa fiche et signe, toi compris. Quand tout le monde a signé, elle passe en <b>terminée</b>. Date limite : le ' + limiteTxt() + '.</p>' +
+        '<p class="small">Garde ce lien : c\'est aussi là que tu suis qui a signé.</p>' +
         '<span class="codebox">' + esc(link) + '</span>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn white sm" data-act="copy" data-v="' + esc(link) + '">Copier le lien</button>' +
         '<a class="btn white sm" href="' + esc(wa) + '" target="_blank" rel="noopener">Envoyer sur WhatsApp</a>' +
-        '<a class="btn white sm" href="#/equipe/' + esc(r.result.token) + '">Remplir ma fiche</a></div></div></section>';
+        '<a class="btn white sm" href="#/equipe/' + esc(r.result.token) + '">Remplir ma fiche</a></div>' +
+        (r.result.whatsappCapitaines ? '<a class="btn white sm" href="' + esc(r.result.whatsappCapitaines) + '" target="_blank" rel="noopener">Rejoindre le groupe des capitaines</a>' : '') + '</div></section>';
     }
     if (!c.inscriptionsOuvertes || full) {
       return top + '<section class="section"><div class="card"><p>' + (full ? 'Le C2C est complet : les ' + c.limite + ' places sont prises.' : 'Les inscriptions sont fermées pour le moment.') + '</p>' +
@@ -909,15 +925,17 @@
       '<span class="small" style="color:#6E95F0">Code validé. Tout ce que tu remplis va directement dans le fichier de suivi de l\'orga.</span>' +
       '<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
       '<label class="f">Nom de l\'équipe<input class="in" name="equipe" maxlength="60" required placeholder="ex. Les Mouettes Rapides"></label>' +
-      '<span class="label" style="margin-top:6px">Nombre de coureurs</span><div class="seg">' + seg + '</div>' +
+      '<span class="label" style="margin-top:6px">Nombre de coureurs, toi compris</span><div class="seg">' + seg + '</div>' +
+      '<span class="small muted">Au moins 2 filles et 2 garçons, et au moins 2 conducteurs.</span>' +
       '<span class="label" style="margin-top:6px">Capitaine</span>' +
       '<div class="grid2"><input class="in" name="capPrenom" aria-label="Prénom du capitaine" placeholder="Prénom" autocomplete="given-name" maxlength="40" value="' + esc(prenom) + '">' +
       '<input class="in" name="capNom" aria-label="Nom du capitaine" placeholder="Nom" autocomplete="family-name" maxlength="60"></div>' +
       '<input class="in" name="capTel" type="tel" inputmode="tel" aria-label="Téléphone du capitaine" placeholder="Téléphone" autocomplete="tel" maxlength="25">' +
+      (c.equipesListe ? '' : // ancien script Google : il demande encore le proche du capitaine
       '<span class="label" style="margin-top:6px">Sécurité · proche à prévenir</span>' +
       '<div class="grid2"><input class="in" name="procheNom" aria-label="Nom du proche" placeholder="Nom du proche" maxlength="80">' +
-      '<input class="in" name="procheTel" type="tel" inputmode="tel" aria-label="Téléphone du proche" placeholder="Son téléphone" maxlength="25"></div>' +
-      '<label class="check"><input type="checkbox" name="consent"> Ces infos servent uniquement à la sécurité le jour J. Elles ne sont jamais affichées sur le site.</label>' +
+      '<input class="in" name="procheTel" type="tel" inputmode="tel" aria-label="Téléphone du proche" placeholder="Son téléphone" maxlength="25"></div>') +
+      '<label class="check"><input type="checkbox" name="consent"> Mes coordonnées servent uniquement à l\'organisation et à la sécurité. Elles ne sont jamais affichées sur le site.</label>' +
       (r.error ? '<span class="err-msg">' + esc(r.error) + '</span>' : '') +
       '<button class="btn" type="submit">Inscrire l\'équipe</button></form></section>';
   }
@@ -935,17 +953,22 @@
     if (t.error && !t.info) return top + '<section class="section"><div class="card"><p>' + esc(t.error) + '</p></div></section>';
     if (!t.info) return top + '<div class="loading"><div class="spinner"></div>Chargement de ton équipe…</div>';
     var i = t.info;
+    var signed = i.signataires || [], reste = Math.max(0, i.coureursPrevus - i.coureursInscrits);
+    var head = '<section class="section"><div class="card" style="gap:10px"><span class="label">Équipe</span><b style="font-family:AB;font-weight:normal;font-size:22px">' + esc(i.nom) + '</b>' +
+      statut(i.terminee) +
+      '<span class="bar"><span style="width:' + Math.min(100, Math.round(i.coureursInscrits / Math.max(1, i.coureursPrevus) * 100)) + '%"></span></span>' +
+      '<span class="small muted">' + esc(plural(i.coureursInscrits, 'signature', 'signatures')) + ' sur ' + i.coureursPrevus + ' coureurs' + (reste ? ' · date limite : le ' + limiteTxt(i.dateLimite) : '') + '</span>' +
+      (signed.length ? '<span class="label" style="margin-top:4px">Ont signé</span><div class="chips">' + signed.map(function (n) { return '<span class="chip">' + esc(n) + '</span>'; }).join('') + '</div>' : '') +
+      (reste ? '<span class="small muted">Il manque encore ' + plural(reste, 'coureur', 'coureurs') + '.</span>' : '') + '</div></section>';
     if (t.done) {
-      return top + '<section class="section"><div class="success pop"><h2>C\'EST BON !</h2><p>Ta fiche est enregistrée dans l\'équipe ' + esc(i.nom) + '. À toi de jouer le 29 mai.</p>' +
-        '<a class="btn white sm" href="#/c2c">Voir le projet</a></div></section>';
+      return top + '<section class="section"><div class="success pop"><h2>C\'EST SIGNÉ !</h2><p>Ta fiche est enregistrée dans l\'équipe ' + esc(i.nom) + '. ' + (i.terminee ? 'Vous êtes au complet : inscription terminée.' : 'À toi de jouer le 29 mai.') + '</p>' +
+        '<a class="btn white sm" href="#/c2c">Voir le projet</a></div></section>' + head;
     }
-    var head = '<section class="section"><div class="card" style="gap:6px"><span class="label">Équipe</span><b style="font-family:AB;font-weight:normal;font-size:22px">' + esc(i.nom) + '</b>' +
-      '<span class="small muted">' + esc(plural(i.coureursInscrits, 'fiche reçue', 'fiches reçues')) + ' sur ' + i.coureursPrevus + ' coureurs prévus</span></div></section>';
-    if (!i.waiverUrl) {
-      return top + head + '<section class="section"><div class="card"><p>Le waiver n\'est pas encore en ligne. Les fiches coureurs ouvrent dès qu\'il est publié : garde ce lien, on te prévient.</p></div></section>';
+    if (i.terminee || i.coureursInscrits >= i.max) {
+      return top + head + '<section class="section"><div class="card"><p>Tout le monde a signé, rendez-vous à Cherbourg.</p><p class="small muted">Un changement de coureur ? Ton capitaine écrit à l\'orga.</p></div></section>';
     }
-    if (i.coureursInscrits >= i.max) {
-      return top + head + '<section class="section"><div class="card"><p>Cette équipe a déjà ' + i.max + ' coureurs inscrits.</p></div></section>';
+    if (!i.waiverUrl || !i.briefingUrl) {
+      return top + head + '<section class="section"><div class="card"><p>Le briefing et la décharge ne sont pas encore en ligne. Les fiches coureurs ouvrent dès qu\'ils sont publiés : garde ce lien.</p></div></section>';
     }
     return top + head + '<section class="section"><form class="card" data-form="runner" style="gap:10px" novalidate>' +
       '<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
@@ -955,11 +978,12 @@
       '<span class="label" style="margin-top:6px">Sécurité · proche à prévenir</span>' +
       '<div class="grid2"><input class="in" name="procheNom" aria-label="Nom du proche" placeholder="Nom du proche" maxlength="80">' +
       '<input class="in" name="procheTel" type="tel" inputmode="tel" aria-label="Téléphone du proche" placeholder="Son téléphone" maxlength="25"></div>' +
-      '<span class="label" style="margin-top:6px">Waiver</span>' +
-      '<a class="dl" href="' + esc(i.waiverUrl) + '" target="_blank" rel="noopener">Lire le waiver (' + esc(i.waiverVersion) + ')<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' +
-      '<label class="check"><input type="checkbox" name="waiver"> J\'ai lu le waiver du Coast to Coast et je l\'accepte.</label>' +
+      '<span class="label" style="margin-top:6px">À lire avant de signer</span>' +
+      '<a class="dl" href="' + esc(i.briefingUrl) + '" target="_blank" rel="noopener">Lire le briefing<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' +
+      '<a class="dl" href="' + esc(i.waiverUrl) + '" target="_blank" rel="noopener">Lire la décharge (' + esc(i.waiverVersion) + ')<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' +
+      '<label class="check"><input type="checkbox" name="waiver"> J\'ai lu le briefing et la décharge du Coast to Coast, et je les accepte.</label>' +
       '<label class="f">Signature : tape ton prénom et ton nom<input class="in" name="signature" maxlength="120" placeholder="ex. Camille Durand"></label>' +
-      '<p class="small muted">Tes infos servent uniquement à l\'organisation et à la sécurité le jour J. Elles ne sont jamais affichées sur le site.</p>' +
+      '<p class="small muted">Tes infos servent uniquement à l\'organisation et à la sécurité le jour J. Ton équipe voit seulement ton prénom, le reste n\'est jamais affiché sur le site.</p>' +
       (t.error ? '<span class="err-msg">' + esc(t.error) + '</span>' : '') +
       '<button class="btn" type="submit">Envoyer ma fiche</button></form></section>';
   }
@@ -1159,8 +1183,8 @@
         procheNom: field(form, 'procheNom'), procheTel: field(form, 'procheTel'), consent: field(form, 'consent')
       };
       var miss = !body.equipe ? 'Donne un nom à ton équipe.' : !body.capPrenom || !body.capNom ? 'Indique le prénom et le nom du capitaine.'
-        : !body.capTel ? 'Indique le téléphone du capitaine.' : !body.procheNom || !body.procheTel ? 'Indique un proche à prévenir et son téléphone.'
-        : !body.consent ? 'Coche la case sur l\'usage des infos de sécurité.' : '';
+        : !body.capTel ? 'Indique le téléphone du capitaine.' : !data.c2c.equipesListe && (!body.procheNom || !body.procheTel) ? 'Indique un proche à prévenir et son téléphone.'
+        : !body.consent ? 'Coche la case sur l\'usage de tes coordonnées.' : '';
       if (miss) { ui.reg.error = miss; render(true); return; }
       busy(true);
       apiPost(body).then(function (res) {
@@ -1178,10 +1202,14 @@
       };
       var m = !rb.prenom || !rb.nom ? 'Indique ton prénom et ton nom.' : !rb.tel ? 'Indique ton téléphone.'
         : !rb.procheNom || !rb.procheTel ? 'Indique un proche à prévenir et son téléphone.'
-        : !rb.waiver ? 'Lis et accepte le waiver pour pouvoir courir.' : rb.signature.length < 3 ? 'Tape ton prénom et ton nom pour signer.' : '';
+        : !rb.waiver ? 'Lis le briefing et la décharge, puis coche la case pour pouvoir courir.' : rb.signature.length < 3 ? 'Tape ton prénom et ton nom pour signer.' : '';
       if (m) { ui.team.error = m; render(true); return; }
       busy(true);
       apiPost(rb).then(function () {
+        var ti = ui.team.info; // la page se met à jour sans attendre le serveur
+        ti.signataires = (ti.signataires || []).concat(rb.prenom); ti.coureursInscrits++;
+        ti.terminee = ti.coureursInscrits >= ti.coureursPrevus;
+        delete drafts.runner; loadData(true);
         ui.team.done = true; ui.team.error = '';
         prenom = rb.prenom; store.set('ot-prenom', prenom);
         render(true);

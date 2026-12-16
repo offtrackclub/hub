@@ -347,3 +347,14 @@ ul.todo li::before { content: ""; flex: none; width: 8px; height: 8px; margin-to
 .crew .edit-m { font-size: 12px; align-self: flex-start; margin-top: 4px; padding: 6px 0; }
 .crew.me { box-shadow: inset 0 0 0 1px var(--pink); }
 .sheet .box.still { animation: none; }
+
+/* État d'inscription des équipes du C2C */
+.st { display: inline-block; align-self: flex-start; flex: none; padding: 4px 10px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+.st.ok { background: var(--blue); color: var(--white); }
+.st.wip { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line2); }
+.team-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line2); }
+.team-row:first-child { border-top: 0; }
+.team-row .st { align-self: center; }
+.team-row .tn { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.team-row .tn b { font-family: AB; font-weight: normal; }
+.team-row .tn > span { font-size: 12px; color: var(--muted); }
