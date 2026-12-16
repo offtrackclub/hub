@@ -174,6 +174,28 @@
         n = need(b.prenom);
         demoSince(n, b.depuis);
         data.todo.taches.forEach(function (t) { if (t.tache === b.tache && !hasName(t.aide, n)) t.aide.push(n); }); return {};
+      case 'checkModif':
+        if (norm(b.code) !== 'demo') throw new Error('Code incorrect. En démo, le code est DEMO.');
+        return {};
+      case 'profile':
+        n = need(b.prenom);
+        if (!/^20\d\d-\d\d$/.test(b.depuis || '')) throw new Error('Choisis depuis quand tu es au club.');
+        data.membres = data.membres || [];
+        var old = b.ancien ? data.membres.filter(function (x) { return norm(x.prenom) === norm(b.ancien); })[0] : null;
+        var clash = data.membres.filter(function (x) { return norm(x.prenom) === norm(n) && x !== old; })[0];
+        if (clash) throw new Error('Ce prénom est déjà pris. Ajoute une initiale ou choisis un surnom.');
+        if (old && b.token !== old._tok && norm(b.code) !== 'demo') throw new Error('Code de modification incorrect.');
+        var names = [norm(n)].concat(old ? [norm(old.prenom)] : []);
+        function strip(list) { return list.filter(function (x) { return names.indexOf(norm(x)) < 0; }); }
+        var m = old || { alias: [], _tok: 'demo' + Date.now() };
+        if (!old) data.membres.push(m);
+        m.prenom = n; m.depuis = b.depuis; m.avatar = b.avatar || ''; m.pole = b.pole || '';
+        var c2c = String(b.c2c || '').split('\n').filter(String), club = String(b.club || '').split('\n').filter(String);
+        data.sujets.forEach(function (x) { x.benevoles = strip(x.benevoles); if (c2c.indexOf(x.id) >= 0 && !x.done) x.benevoles.push(n); });
+        data.todo.taches.forEach(function (t) { t.aide = strip(t.aide); if (club.indexOf(t.tache) >= 0) t.aide.push(n); });
+        data.poles.forEach(function (p) { p.membres = strip(p.membres); if (m.pole && norm(p.nom) === norm(m.pole)) p.membres.push(n); });
+        demoRebuild();
+        return { prenom: n, token: m._tok };
       case 'checkCode':
         if (String(b.code || '').trim().toUpperCase() !== 'DEMO') throw new Error("Code incorrect. En démo, le code est DEMO.");
         return { places: data.c2c.limite - data.c2c.equipes };
@@ -371,7 +393,6 @@
       '<a class="go" href="#/todo">' + ic('heart', 'p') + '<span class="tx"><b>Filer un coup de main</b><span>' +
       (open ? esc(plural(open, 'tâche cherche', 'tâches cherchent')) + ' quelqu\'un' : 'Toutes les tâches ont quelqu\'un') + '</span></span>' + ICON.chev + '</a>' +
       '<a class="go" href="#/club">' + ic('poles') + '<span class="tx"><b>Savoir qui fait quoi au club</b><span>Les pôles, les membres, les chantiers 2027</span></span>' + ICON.chev + '</a>' +
-      '<a class="go" href="#/c2c">' + ic('flag') + '<span class="tx"><b>Découvrir le Coast to Coast</b><span>Le parcours, le week-end, les équipes</span></span>' + ICON.chev + '</a>' +
       '</section>';
   }
 
@@ -383,11 +404,7 @@
     var empty = (data.poles || []).filter(function (p) { return !(p.membres || []).length; }).map(function (p) { return p.nom; });
     var h = 'OFFTRACK vit et grandit grâce à ses membres !';
     var sub = 'En nous rejoignant tu gagnes : des RP assurés à tes prochaines courses, des dossards et vêtements gratuits, ainsi qu\'une place au paradis.';
-    var href, label;
-    if (open) { href = '#/todo/C2C'; label = 'Je prends une tâche du C2C'; }
-    else if (openClub) { href = '#/todo'; label = 'Je file un coup de main'; }
-    else if (empty.length) { href = '#/club'; label = 'Voir les pôles'; }
-    else { href = '#/club'; label = 'Voir les pôles'; }
+    var me = myProfile(), mine = me && M.people.filter(function (p) { return p.key === norm(me.prenom); })[0];
     var crew = M.people, faces = crew.slice(0, 5).map(function (p) { return av(p.name); }).join('');
     var names = crew.slice(0, 2).map(function (p) { return p.name; });
     var proof = crew.length ? names.join(', ') + (crew.length > 2 ? ' et ' + (crew.length - 2) + ' autres font' : crew.length > 1 ? ' font' : ' fait') + ' déjà grandir le quartier.' : 'Sois le premier à faire grandir le quartier.';
@@ -397,7 +414,9 @@
       '<p class="w-lvl">' + (M.to ? 'Encore ' + (M.to - M.xp) + ' XP avant le niveau ' + (M.level + 1) : 'Niveau maximum atteint') + ' · Touche un bâtiment ou un coureur</p>' +
       '<div class="w-cta"><b>' + esc(h) + '</b><p>' + esc(sub) + '</p>' +
       '<a class="w-proof" href="#/club/benevoles"><span class="avs">' + faces + '</span><span>' + esc(proof) + '</span></a>' +
-      '<a class="btn pink" href="' + href + '">' + esc(label) + '</a></div></section>';
+      (mine ? '<div class="w-me">' + (window.OTWorld ? window.OTWorld.avatar(mine.name, mine.look) : '') + '<span>Salut <b>' + esc(mine.name) + '</b> ! Ton bonhomme est dans le quartier.</span>' +
+        '<button class="link" data-act="wizard">Modifier</button></div>' : '') +
+      '<button class="btn pink" data-act="wizard">Je veux aider !</button></div></section>';
   }
   var BADGES = [
     { id: 'pont', label: 'Sur le pont', icon: 'flag', col: 'pink', desc: 'Prendre une tâche du C2C', test: function (p) { return p.c2c.length > 0; } },
@@ -434,18 +453,20 @@
       if (p.helps) does.push(plural(p.helps, 'coup de main', 'coups de main'));
       var bs = p.poles.map(function (n) { return badge({ label: n, icon: 'poles', col: 'blue', desc: 'Membre du pôle ' + n }); }).join('') +
         BADGES.filter(function (b) { return b.test(p); }).map(function (b) { return badge(b); }).join('');
-      return '<div class="crew"><span class="mini">' + (window.OTWorld ? window.OTWorld.avatar(p.name) : '') + '</span><div class="crew-tx"><div class="crew-top"><b>' + esc(p.name) + '</b><span class="lvl">NIV. ' + p.level + '</span></div>' +
+      var isMe = myProfile() && norm(myProfile().prenom) === p.key;
+      return '<div class="crew' + (isMe ? ' me' : '') + '"><span class="mini">' + (window.OTWorld ? window.OTWorld.avatar(p.name, p.look) : '') + '</span><div class="crew-tx"><div class="crew-top"><b>' + esc(p.name) + '</b><span class="lvl">NIV. ' + p.level + '</span></div>' +
         '<div class="crew-xp"><i style="width:' + pct + '%"></i></div>' +
-        '<p>' + esc(does.join(' · ')) + '</p><div class="bdgs">' + bs + '</div></div></div>';
+        '<p>' + esc(does.join(' · ')) + '</p><div class="bdgs">' + bs + '</div>' +
+        (memberOf(p.name) ? '<button class="link edit-m" data-act="editmember" data-v="' + esc(p.name) + '">' + (isMe ? 'Modifier mon bonhomme' : 'C\'est toi ? Modifier') + '</button>' : '') + '</div></div>';
     }).join('');
     var more = list.length > 8 ? '<button class="btn ghost sm" data-act="allcrew">' + (ui.allCrew ? 'Voir moins' : 'Voir les ' + (list.length - 8) + ' autres') + '</button>' : '';
     return '<section class="section" id="benevoles"><h2>LES MEMBRES</h2>' +
       '<p class="small muted">Ceux qui font tourner OFFTRACK. Chaque coup de main fait grandir le quartier et rapporte des badges.</p>' +
       (rows || '<p class="empty">Personne pour l\'instant.</p>') + more +
       '<div class="crew ghost"><span class="av">?</span><div class="crew-tx"><div class="crew-top"><b>TA PLACE EST ICI</b></div>' +
-      '<p>Prends une tâche, rejoins un pôle ou propose une idée : ton nom apparaît ici et ton bonhomme dans le quartier.</p>' +
+      '<p>Crée ton bonhomme, rejoins un pôle ou prends une tâche : tu apparais ici et dans le quartier.</p>' +
       '<div class="bdgs">' + BADGES.filter(function (b) { return b.id !== 'fondateur' && b.id !== 'nouveau'; }).map(function (b) { return badge(b, true); }).join('') + '</div>' +
-      '<a class="btn sm" href="#/todo">Je m\'engage</a></div></div></section>';
+      '<button class="btn sm pink" data-act="wizard">Je veux aider !</button></div></div></section>';
   }
 
   function viewClub(sub) {
@@ -463,8 +484,8 @@
     var panel = sel ? '<div class="card" id="pole-card"><h3 style="font-size:22px">' + esc(sel.nom) + '</h3>' +
       '<p style="color:var(--soft)">' + esc(sel.objectif) + '</p><span class="label">Dans le pôle</span>' +
       (sel.membres.length ? '<div class="chips">' + sel.membres.map(function (m) { return '<span class="chip">' + esc(m) + '</span>'; }).join('') + '</div>'
-        : '<p class="muted small">Personne pour l\'instant. Ça te tente ? Dis-le à l\'orga.</p>') +
-      '<p class="small" style="color:var(--dim)">Les membres des pôles sont attribués par l\'orga.</p></div>' : '';
+        : '<p class="muted small">Personne pour l\'instant. Ça te tente ?</p>') +
+      '<button class="btn sm pink" data-act="joinpole" data-v="' + esc(sel.nom) + '" style="align-self:flex-start">Je rejoins ce pôle</button></div>' : '';
 
     var ch = (data.chantiers || []).map(function (c) {
       var pct = c.avancement == null ? null : Math.round(c.avancement * 100);
@@ -481,6 +502,167 @@
       '<section class="section"><div class="row-title"><h2 class="sec-title">LES PÔLES</h2><small>Touche un bâtiment</small></div>' + bubbles + panel + '</section>' +
       (M ? crewBlock(M) : '') +
       '<section class="section"><h2>CHANTIERS 2027</h2>' + ch + '</section>';
+  }
+
+  /* ---------- « Je veux aider ! » : créer (ou modifier) son bonhomme ---------- */
+  function myProfile() { var m = store.get('ot-moi', null); return m && m.prenom ? m : null; }
+  function memberOf(name) {
+    var k = norm(canon(name));
+    return (data.membres || []).filter(function (m) { return norm(m.prenom) === k; })[0] || null;
+  }
+  function openWizard(opts) {
+    opts = opts || {};
+    var W = window.OTWorld; if (!W) return;
+    var me = myProfile();
+    var editName = opts.editName || (me ? me.prenom : '');
+    var mem = editName ? memberOf(editName) : null;
+    if (editName && !mem) editName = '';                       // profil plus dans le Sheet : on repart de zéro
+    var st = {
+      step: 0, prenom: editName || '', look: (mem && W.parseLook(mem.avatar)) || W.lookFromHash(String(Date.now())),
+      pole: mem ? (mem.pole || '') : '', depuis: mem ? (mem.depuis || '') : '',
+      c2c: {}, club: {}, code: opts.code || '', err: ''
+    };
+    if (editName) {
+      data.sujets.forEach(function (s) { if (!s.done && hasName(s.benevoles, editName)) st.c2c[s.id] = true; });
+      ((data.todo && data.todo.taches) || []).forEach(function (t) { if (hasName(t.aide, editName)) st.club[t.tache] = true; });
+    }
+    if (opts.pole) st.pole = opts.pole;
+    if (opts.c2c) st.c2c[opts.c2c] = true;
+    if (opts.club) st.club[opts.club] = true;
+    var L = W.LOOK, STEPS = ['Ton bonhomme', 'Ton pôle', 'Tes tâches', 'Au club depuis'];
+
+    function swatches(key, colors) {
+      return '<div class="sw-row">' + colors.map(function (c, i) {
+        return '<button type="button" class="sw' + (st.look[key] === i ? ' on' : '') + '" data-k="' + key + '" data-v="' + i + '" style="background:' + c + '" aria-label="Choix ' + (i + 1) + '"></button>';
+      }).join('') + '</div>';
+    }
+    function choices(key, labels) {
+      return '<div class="ch-row">' + labels.map(function (l, i) {
+        return '<button type="button" class="ch' + (st.look[key] === i ? ' on' : '') + '" data-k="' + key + '" data-v="' + i + '">' + esc(l) + '</button>';
+      }).join('') + '</div>';
+    }
+    function stepHTML() {
+      if (st.step === 0) {
+        return '<div class="wz-hero">' + W.avatar(st.prenom || 'x', st.look) + '</div>' +
+          '<label class="f">Ton prénom ou ton surnom<input class="in" name="prenom" maxlength="30" autocomplete="nickname" value="' + esc(st.prenom) + '" placeholder="ex. Camille, Speedy, Nico B"></label>' +
+          '<span class="label">Peau</span>' + swatches('s', L.skins) +
+          '<span class="label">Cheveux</span>' + swatches('h', L.hair) + choices('l', ['Courts', 'Longs']) +
+          '<span class="label">Maillot</span>' + swatches('t', L.shirts) +
+          '<span class="label">Accessoire</span>' + choices('a', ['Aucun', 'Casquette', 'Bandeau']);
+      }
+      if (st.step === 1) {
+        return '<p class="small muted">Les pôles font tourner le club. Rejoins-en un si tu veux, ton bonhomme se baladera devant son bâtiment.</p>' +
+          '<div class="wz-poles">' + (data.poles || []).map(function (p) {
+            return '<button type="button" class="wz-pole' + (norm(st.pole) === norm(p.nom) ? ' on' : '') + '" data-pole="' + esc(p.nom) + '"><span class="wz-art">' + W.poleSVG(p) + '</span>' +
+              '<b>' + esc(p.nom) + '</b><span>' + esc(p.objectif || '') + '</span></button>';
+          }).join('') + '</div>' +
+          '<button type="button" class="ch wide' + (!st.pole ? ' on' : '') + '" data-pole="">Pas de pôle pour l\'instant</button>';
+      }
+      if (st.step === 2) {
+        var items = todoItems().filter(function (it) { return !it.done; });
+        return '<p class="small muted">Choisis une ou plusieurs tâches, ou passe cette étape. Tu pourras en prendre d\'autres plus tard.</p>' +
+          PRIOS.map(function (g) {
+            var list = items.filter(function (it) { return it.prio === g[0]; });
+            if (!list.length) return '';
+            return '<span class="label" style="margin-top:6px">' + g[1] + '</span>' + list.map(function (it) {
+              var key = it.kind === 'c2c' ? it.s.id : it.t.tache, on = it.kind === 'c2c' ? st.c2c[key] : st.club[key];
+              var who = it.kind === 'c2c' ? it.s.benevoles : it.t.aide;
+              return '<button type="button" class="wz-task' + (on ? ' on' : '') + '" data-kind="' + it.kind + '" data-key="' + esc(key) + '">' +
+                '<span class="box-ck" aria-hidden="true"></span><span class="wz-tx">' + themeChip(it.theme) +
+                '<b>' + esc(it.kind === 'c2c' ? it.s.titre : it.t.tache) + '</b>' +
+                '<span>' + (who.length ? esc(plural(who.length, 'personne dessus', 'personnes dessus')) : 'Personne dessus pour l\'instant') + '</span></span></button>';
+            }).join('');
+          }).join('');
+      }
+      return '<p class="small muted">Ton ancienneté rapporte de l\'XP et des badges.</p>' +
+        sinceSelect(st.depuis).replace('<span class="small muted">Ton ancienneté rapporte de l\'XP et des badges.</span>', '') +
+        '<div class="wz-recap">' + W.avatar(st.prenom, st.look) + '<span><b>' + esc(st.prenom) + '</b>' +
+        esc([st.pole ? 'Pôle ' + st.pole : 'Sans pôle', plural(Object.keys(st.c2c).length + Object.keys(st.club).length, 'tâche', 'tâches')].join(' · ')) + '</span></div>';
+    }
+    var lastStep = -1;
+    function draw() {
+      var prevBody = sheetEl.querySelector('.wiz .wz-body'), keep = prevBody && lastStep === st.step ? prevBody.scrollTop : 0, still = !!prevBody;
+      lastStep = st.step;
+      sheetEl.innerHTML = '<div class="box wiz' + (still ? ' still' : '') + '" role="dialog" aria-modal="true" aria-labelledby="wz-t">' +
+        '<div class="wz-top"><span class="dots">' + STEPS.map(function (x, i) { return '<i class="' + (i <= st.step ? 'on' : '') + '"></i>'; }).join('') + '</span>' +
+        '<button type="button" class="link" data-wz="close">Fermer</button></div>' +
+        '<h3 id="wz-t">' + (st.step === 0 ? (editName ? 'MODIFIE TON BONHOMME' : 'CRÉE TON BONHOMME') : STEPS[st.step].toUpperCase()) + '</h3>' +
+        '<div class="wz-body">' + stepHTML() + '</div>' +
+        (st.err ? '<p class="err-msg">' + esc(st.err) + '</p>' : '') +
+        '<div class="wz-nav">' + (st.step ? '<button type="button" class="btn ghost" data-wz="back">Retour</button>' : '') +
+        '<button type="button" class="btn pink" data-wz="next">' + (st.step === 3 ? (editName ? 'Enregistrer' : 'C\'est parti !') : st.step === 2 && !Object.keys(st.c2c).length && !Object.keys(st.club).length ? 'Passer' : 'Suivant') + '</button></div></div>';
+      sheetEl.hidden = false;
+      sheetEl.querySelector('.wz-body').scrollTop = keep;
+      var inp = sheetEl.querySelector('input[name=prenom]');
+      if (inp) inp.addEventListener('input', function () { st.prenom = inp.value; });
+      var sel = sheetEl.querySelector('select[name=since]');
+      if (sel) sel.addEventListener('change', function () { st.depuis = sel.value; st.err = ''; var em = sheetEl.querySelector('.err-msg'); if (em) em.remove(); });
+      if (inp) inp.addEventListener('input', function () { if (st.err) { st.err = ''; var em = sheetEl.querySelector('.err-msg'); if (em) em.remove(); } });
+    }
+    function close() { sheetEl.hidden = true; sheetEl.innerHTML = ''; sheetEl.onclick = null; }
+    sheetEl.onclick = function (e) {
+      var t = e.target.closest('button'); if (!t || !sheetEl.contains(t)) return;
+      if (t.dataset.k) { st.look[t.dataset.k] = Number(t.dataset.v); draw(); return; }
+      if (t.hasAttribute('data-pole')) { st.pole = t.getAttribute('data-pole'); draw(); return; }
+      if (t.dataset.kind) { var bag = t.dataset.kind === 'c2c' ? st.c2c : st.club, k = t.getAttribute('data-key'); if (bag[k]) delete bag[k]; else bag[k] = true; draw(); return; }
+      var a = t.dataset.wz;
+      if (a === 'close') close();
+      else if (a === 'back') { st.err = ''; st.step--; draw(); }
+      else if (a === 'next') {
+        st.err = '';
+        if (st.step === 0) {
+          st.prenom = (sheetEl.querySelector('input[name=prenom]').value || '').trim();
+          var taken = !editName || norm(st.prenom) !== norm(editName) ? memberOf(st.prenom) : null;
+          if (st.prenom.length < 2) { st.err = 'Indique ton prénom ou ton surnom.'; draw(); return; }
+          if (taken) { st.err = 'Ce prénom est déjà pris. Ajoute une initiale ou choisis un surnom.'; draw(); return; }
+        }
+        if (st.step < 3) { st.step++; draw(); return; }
+        if (!st.depuis) { st.err = 'Choisis le mois où tu es arrivé au club.'; draw(); return; }
+        submit();
+      }
+    };
+    function submit() {
+      var body = { action: 'profile', prenom: st.prenom, avatar: W.lookCode(st.look), pole: st.pole, depuis: st.depuis,
+        c2c: Object.keys(st.c2c).join('\n'), club: Object.keys(st.club).join('\n') };
+      if (editName) { body.ancien = editName; if (st.code) body.code = st.code; else if (me && norm(me.prenom) === norm(editName)) body.token = me.token; }
+      var btn = sheetEl.querySelector('[data-wz=next]'); btn.disabled = true; btn.textContent = 'Envoi…';
+      apiPost(body).then(function (res) {
+        if (!st.code || !me || norm(me.prenom) === norm(editName)) store.set('ot-moi', { prenom: res.prenom || st.prenom, token: res.token });
+        prenom = res.prenom || st.prenom; store.set('ot-prenom', prenom);
+        return loadData(true).then(function () {
+          sheetEl.innerHTML = '<div class="box wiz"><div class="wz-hero big">' + W.avatar(prenom, st.look) + '</div>' +
+            '<h3 style="text-align:center">' + (editName ? 'C\'EST ENREGISTRÉ !' : 'BIENVENUE DANS LE QUARTIER, ' + esc(prenom.toUpperCase()) + ' !') + '</h3>' +
+            '<p class="muted" style="text-align:center;margin:0">' + (editName ? 'Ton bonhomme est à jour.' : 'Ton bonhomme vient d\'arriver. Va lui faire coucou !') + '</p>' +
+            '<button type="button" class="btn pink" data-wz="see">Voir mon bonhomme</button></div>';
+          sheetEl.onclick = function (e) {
+            if (!e.target.closest('[data-wz=see]')) return;
+            close();
+            if (location.hash !== '#/') location.hash = '#/'; else render(true);
+            setTimeout(function () { var w = document.getElementById('world'); if (w) w.scrollIntoView({ block: 'center' }); if (window.OTWorld && window.OTWorld.greet) window.OTWorld.greet(prenom); }, 350);
+          };
+        });
+      }).catch(function (e) {
+        st.err = /Action inconnue/.test(e.message) ? 'L\'app est en pleine mise à jour. Réessaie dans quelques minutes.' : netMsg(e);
+        if (/déjà pris/.test(e.message)) st.step = 0;
+        draw();
+      });
+    }
+    draw();
+  }
+  function askModifCode(name) {
+    sheetEl.innerHTML = '<form class="box" novalidate><h3>MODIFIER ' + esc(name.toUpperCase()) + '</h3>' +
+      '<p class="muted small">Ce bonhomme a été créé sur un autre téléphone. Tape le code de modification donné par l\'orga.</p>' +
+      '<label class="f">Code<input class="in" name="code" autocomplete="off" autocapitalize="characters" style="font-family:AB;letter-spacing:2px"></label>' +
+      '<p class="err-msg" hidden></p><button class="btn" type="submit">Continuer</button><button class="btn ghost" type="button" data-x>Annuler</button></form>';
+    sheetEl.hidden = false;
+    var f = sheetEl.querySelector('form'), msg = f.querySelector('.err-msg');
+    f.querySelector('[data-x]').onclick = function () { sheetEl.hidden = true; sheetEl.innerHTML = ''; };
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var code = f.querySelector('input').value;
+      apiPost({ action: 'checkModif', code: code }).then(function () { openWizard({ editName: name, code: code }); })
+        .catch(function (err) { msg.hidden = false; msg.textContent = netMsg(err); });
+    });
   }
 
   /* ---------- La To Do : C2C + club, par priorité et par thème ---------- */
@@ -894,9 +1076,15 @@
         .catch(function () { toast('Copie impossible : appuie longuement sur le lien pour le copier.', true); });
     }
     else if (act === 'join') {
-      askName('Je m\'y mets', 'Ton prénom apparaîtra sur la tâche, et ton bonhomme dans le quartier.', 'Je m\'y mets', true).then(function (n) {
-        if (n) run({ action: 'join', sujet: v, prenom: n, depuis: lastSince }, 'Bienvenue dans l\'équipe, ' + n + ' !');
-      });
+      var me1 = myProfile();
+      if (me1 && memberOf(me1.prenom)) run({ action: 'join', sujet: v, prenom: memberOf(me1.prenom).prenom }, 'C\'est noté, ' + me1.prenom + ' !');
+      else openWizard({ c2c: v });
+    }
+    else if (act === 'wizard') { openWizard(); }
+    else if (act === 'joinpole') { openWizard({ pole: v }); }
+    else if (act === 'editmember') {
+      var me2 = myProfile();
+      if (me2 && norm(me2.prenom) === norm(v)) openWizard({ editName: v }); else askModifCode(v);
     }
     else if (act === 'done') {
       askName('Sujet bouclé ?', 'Ton prénom sera noté comme celui qui a bouclé le sujet.', 'Marquer comme terminé').then(function (n) {
@@ -904,9 +1092,9 @@
       });
     }
     else if (act === 'help') {
-      askName('Un coup de main', 'L\'orga verra que tu proposes ton aide sur cette tâche.', 'Je propose mon aide', true).then(function (n) {
-        if (n) run({ action: 'help', tache: v, prenom: n, depuis: lastSince }, 'Merci ' + n + ', l\'orga revient vers toi.');
-      });
+      var me3 = myProfile();
+      if (me3 && memberOf(me3.prenom)) run({ action: 'help', tache: v, prenom: memberOf(me3.prenom).prenom }, 'Merci ' + me3.prenom + ', l\'orga revient vers toi.');
+      else openWizard({ club: v });
     }
     else if (act === 'allcrew') { ui.allCrew = !ui.allCrew; render(true); }
     else if (act === 'vote') {

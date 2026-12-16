@@ -7,9 +7,16 @@
     navy: '#000D28', panel: '#0A1A3D', panel2: '#13244D', line2: '#2E3F6B', blue: '#0056CB', blued: '#0B3E8F', bluel: '#4D8DEB',
     pink: '#FF3C86', pinkd: '#C2235F', white: '#FFFFFF', soft: '#D5DBE8', muted: '#A9B4CC', warm: '#FFD27A'
   };
+  // Les choix du bonhomme : peau, cheveux, coupe (courte/longue), maillot, accessoire (aucun/casquette/bandeau)
   var SKINS = ['#F2C6A0', '#D89C6E', '#A96B43', '#7A4B2E'];
-  var SHIRTS = [C.pink, C.bluel, C.white, C.warm, '#7FD1FF', C.pink, C.bluel, C.white];
-  var HAIR = ['#2B1B12', '#6B3E1E', '#E8C170', '#111111', '#8A2E1C'];
+  var HAIR = ['#2B1B12', '#6B3E1E', '#E8C170', '#111111', '#C0442B'];
+  var SHIRTS = [C.pink, C.bluel, C.white, C.warm, '#7FD1FF', '#B58CFF'];
+  function lookFromHash(k) { return { s: k % 4, h: (k >> 2) % 5, l: (k >> 4) % 2, t: (k >> 5) % 6, a: 0 }; }
+  function parseLook(code) {
+    var m = /^s([0-3])h([0-4])l([01])t([0-5])a([0-2])$/.exec(code || '');
+    return m ? { s: +m[1], h: +m[2], l: +m[3], t: +m[4], a: +m[5] } : null;
+  }
+  function lookCode(o) { return 's' + o.s + 'h' + o.h + 'l' + o.l + 't' + o.t + 'a' + o.a; }
 
   /* ---------- Géométrie isométrique ---------- */
   var K = 0.62, OX = 400, OY = 84, N = 620;
@@ -73,25 +80,29 @@
   function canonical(data, name) { var c = canonMap(data), k = norm(name); return c[k] || String(name || '').trim(); }
   function model(data) {
     var people = {}, order = [], canon = canonMap(data);
-    function get(name) {
+    function get(name, create) {
       var k = norm(name);
       if (canon[k]) { name = canon[k]; k = norm(name); }
       if (!k || k === 'orga' || k === 'anonyme') return null;
-      if (!people[k]) { people[k] = { name: String(name).trim(), key: k, poles: [], c2c: [], done: [], updates: 0, ideas: 0, helps: 0, chef: 0 }; order.push(k); }
+      if (!people[k]) {
+        if (create === false) return null;
+        people[k] = { name: String(name).trim(), key: k, poles: [], c2c: [], done: [], updates: 0, ideas: 0, helps: 0, chef: 0 }; order.push(k);
+      }
       return people[k];
     }
+    (data.membres || []).forEach(function (m) { var p = get(m.prenom); if (p) p.look = parseLook(m.avatar); });
     var sujets = data.sujets || [];
     sujets.forEach(function (s) {
       (s.benevoles || []).forEach(function (b) { var p = get(b); if (p && p.c2c.indexOf(s.titre) < 0) p.c2c.push(s.titre); });
-      (s.updates || []).forEach(function (u) { var p = get(u.prenom); if (p) p.updates++; });
-      if (s.done && s.doneBy) { var p = get(s.doneBy); if (p) p.done.push(s.titre); }
+      (s.updates || []).forEach(function (u) { var p = get(u.prenom, false); if (p) p.updates++; });
+      if (s.done && s.doneBy) { var p = get(s.doneBy, false); if (p) p.done.push(s.titre); }
     });
     (data.poles || []).forEach(function (pl) { (pl.membres || []).forEach(function (m) { var p = get(m); if (p) p.poles.push(pl.nom); }); });
     ((data.todo && data.todo.taches) || []).forEach(function (t) {
-      var r = get(t.responsable); if (r) r.chef++;
+      var r = get(t.responsable, false); if (r) r.chef++;
       (t.aide || []).forEach(function (a) { var p = get(a); if (p) p.helps++; });
     });
-    (data.idees || []).forEach(function (i) { var p = get(i.prenom); if (p) p.ideas++; });
+    (data.idees || []).forEach(function (i) { var p = get(i.prenom, false); if (p) p.ideas++; });
     // ancienneté : +1 point par trimestre au club (8 max), à partir de l'onglet « Membres »
     var now = new Date(), nowM = now.getFullYear() * 12 + now.getMonth();
     (data.membres || []).forEach(function (m) {
@@ -104,8 +115,9 @@
       p.seniority = p.depuis ? Math.min(8, Math.floor(p.months / 3)) : 0;
       p.points = p.poles.length * 3 + p.c2c.length * 4 + p.done.length * 8 + p.updates * 2 + p.ideas + p.helps * 3 + Math.min(p.chef, 4) * 2 + p.seniority;
       p.level = p.points >= 45 ? 6 : p.points >= 30 ? 5 : p.points >= 18 ? 4 : p.points >= 10 ? 3 : p.points >= 4 ? 2 : 1;
+      if (!p.look) p.look = lookFromHash(hash(p.name));
       return p;
-    }).filter(function (p) { return p.points > 0 || p.depuis; });
+    });
     list.sort(function (a, b) { return b.points - a.points || a.name.localeCompare(b.name); });
 
     var done = sujets.filter(function (s) { return s.done; }).length;
@@ -336,15 +348,19 @@
 
   /* ---------- Les personnages ---------- */
   var actors = [], seen = {}, svgNS = 'http://www.w3.org/2000/svg';
-  function personSVG(k) {
-    var skin = SKINS[k % SKINS.length], shirt = SHIRTS[k % SHIRTS.length], hair = HAIR[k % HAIR.length];
-    return '<ellipse cx="0" cy="13" rx="6" ry="2" fill="#000" opacity=".35"/>' +
+  function personSVG(look) {
+    if (typeof look === 'number') look = lookFromHash(look);
+    var skin = SKINS[look.s], shirt = SHIRTS[look.t], hair = HAIR[look.h];
+    var back = look.l ? '<path d="M1.5 -9 q4.5 1 3.6 6.5 q-0.4 2.2 -2.4 2.6 q1.2 -3.4 -1.2 -6z" fill="' + hair + '"/>' : '';
+    var acc = look.a === 1 ? '<path d="M-3.6 -8.4 a3.6 3.4 0 0 1 7.2 0z" fill="' + (look.t === 0 ? C.bluel : C.pink) + '"/><rect x="0.5" y="-8.9" width="5.2" height="1.4" rx=".7" fill="' + (look.t === 0 ? C.bluel : C.pink) + '"/>'
+      : look.a === 2 ? '<rect x="-3.5" y="-9.6" width="7" height="1.5" rx=".7" fill="' + (look.t === 0 ? C.white : C.pink) + '"/>' : '';
+    return '<ellipse cx="0" cy="13" rx="6" ry="2" fill="#000" opacity=".35"/>' + back +
       '<g class="w-legs"><path class="w-l1" d="M-1 5 L-3 12" stroke="' + skin + '" stroke-width="2.3" stroke-linecap="round"/><path class="w-l2" d="M1 5 L3 12" stroke="' + skin + '" stroke-width="2.3" stroke-linecap="round"/></g>' +
       '<path class="w-arms" d="M-2.6 -2 L-4.5 3 M2.6 -2 L4.5 3" stroke="' + skin + '" stroke-width="1.8" stroke-linecap="round"/>' +
       '<rect x="-3.2" y="2.5" width="6.4" height="3.5" rx="1" fill="' + C.navy + '"/>' +
       '<rect x="-3.5" y="-4" width="7" height="7.5" rx="2.2" fill="' + shirt + '"/>' +
       '<circle cx="0" cy="-7.5" r="3.3" fill="' + skin + '"/>' +
-      '<path d="M-3.3 -8 a3.3 3.3 0 0 1 6.6 0 q-3 -1.2 -6.6 0z" fill="' + hair + '"/>';
+      (look.a === 1 ? '' : '<path d="M-3.3 -8 a3.3 3.3 0 0 1 6.6 0 q-3 -1.2 -6.6 0z" fill="' + hair + '"/>') + acc;
   }
   function rand(a, b) { return a + Math.random() * (b - a); }
   function pickIn(z) { return [rand(z[0], z[2]), rand(z[1], z[3])]; }
@@ -363,6 +379,7 @@
         if (role === 'run') { a.t = (k % 100) / 100; a.lane = 90 + (k % 3) * 12; a.speed = rand(0.010, 0.016); }
         else { a.zone = ZONES[zoneKey] || ZONES.club; var s = pickIn(a.zone); a.x = s[0]; a.y = s[1]; a.wait = rand(0, 3); a.target = null; }
       }
+      a.look = p.look;
       a.info = p.name + (p.c2c.length ? ' · C2C : ' + p.c2c[0] : p.poles.length ? ' · pôle ' + p.poles.join(', ') : '');
       a.phase = a.phase || Math.random() * 6;
       keep[p.key] = a;
@@ -373,7 +390,7 @@
     actors.forEach(function (a) {
       var g = document.createElementNS(svgNS, 'g');
       g.setAttribute('class', 'w-actor');
-      g.innerHTML = '<g class="w-body">' + personSVG(a.k) + '</g>';
+      g.innerHTML = '<g class="w-body">' + personSVG(a.look || a.k) + '</g>';
       a.el = g; a.l1 = g.querySelector('.w-l1'); a.l2 = g.querySelector('.w-l2'); a.body = g.querySelector('.w-body');
       layer.appendChild(g);
     });
@@ -532,10 +549,11 @@
   function poleStage(pole) { return stageOf((pole.membres || []).length); }
 
   /** Le bonhomme d'une personne, qui court sur place (le même que dans le quartier). */
-  function avatar(name) {
+  function avatar(name, look) {
     var k = hash(name);
-    return '<svg class="mini-svg" viewBox="-9 -13 18 28" aria-hidden="true" style="--d:-' + ((k % 10) / 10).toFixed(1) + 's">' + personSVG(k) + '</svg>';
+    return '<svg class="mini-svg" viewBox="-9 -13 18 28" aria-hidden="true" style="--d:-' + ((k % 10) / 10).toFixed(1) + 's">' + personSVG(look || lookFromHash(k)) + '</svg>';
   }
 
-  window.OTWorld = { mount: mount, model: model, poleSVG: poleSVG, poleStage: poleStage, avatar: avatar, canonical: canonical };
+  window.OTWorld = { mount: mount, model: model, poleSVG: poleSVG, poleStage: poleStage, avatar: avatar, canonical: canonical,
+    parseLook: parseLook, lookCode: lookCode, lookFromHash: function (n) { return lookFromHash(hash(n)); }, LOOK: { skins: SKINS, hair: HAIR, shirts: SHIRTS } };
 })();
