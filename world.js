@@ -86,14 +86,17 @@
       if (!k || k === 'orga' || k === 'anonyme') return null;
       if (!people[k]) {
         if (create === false) return null;
-        people[k] = { name: String(name).trim(), key: k, poles: [], c2c: [], done: [], updates: 0, ideas: 0, helps: 0, chef: 0 }; order.push(k);
+        people[k] = { name: String(name).trim(), key: k, poles: [], c2c: [], club: [], done: [], updates: 0, ideas: 0, helps: 0, chef: 0 }; order.push(k);
       }
       return people[k];
     }
     (data.membres || []).forEach(function (m) { var p = get(m.prenom); if (p) p.look = parseLook(m.avatar); });
     var sujets = data.sujets || [];
     sujets.forEach(function (s) {
-      (s.benevoles || []).forEach(function (b) { var p = get(b); if (p && p.c2c.indexOf(s.titre) < 0) p.c2c.push(s.titre); });
+      (s.benevoles || []).forEach(function (b) { 
+        var p = get(b), mine = p && ((s.theme || 'C2C') === 'C2C' ? p.c2c : p.club);
+        if (mine && mine.indexOf(s.titre) < 0) { mine.push(s.titre); if (mine === p.club) p.helps++; }
+      });
       (s.updates || []).forEach(function (u) { var p = get(u.prenom, false); if (p) p.updates++; });
       if (s.done && s.doneBy) { var p = get(s.doneBy, false); if (p) p.done.push(s.titre); }
     });
@@ -121,6 +124,7 @@
     list.sort(function (a, b) { return b.points - a.points || a.name.localeCompare(b.name); });
 
     var done = sujets.filter(function (s) { return s.done; }).length;
+    var c2c = sujets.filter(function (s) { return (s.theme || 'C2C') === 'C2C'; });   // l'arche ne compte que le C2C
     var engagements = list.reduce(function (n, p) { return n + p.c2c.length; }, 0);
     var updates = list.reduce(function (n, p) { return n + p.updates; }, 0);
     var membres = (data.poles || []).reduce(function (n, p) { return n + (p.membres || []).length; }, 0);
@@ -133,7 +137,7 @@
     var lvl = 1; while (lvl < STEPS.length && xp >= STEPS[lvl]) lvl++;
     return {
       people: list, xp: xp, level: lvl, from: STEPS[lvl - 1], to: STEPS[lvl] || null,
-      done: done, total: sujets.length, equipes: equipes, ideas: ideas
+      done: c2c.filter(function (s) { return s.done; }).length, total: c2c.length, equipes: equipes, ideas: ideas
     };
   }
 
@@ -380,7 +384,7 @@
         else { a.zone = ZONES[zoneKey] || ZONES.club; var s = pickIn(a.zone); a.x = s[0]; a.y = s[1]; a.wait = rand(0, 3); a.target = null; }
       }
       a.look = p.look;
-      a.info = p.name + (p.c2c.length ? ' · C2C : ' + p.c2c[0] : p.poles.length ? ' · pôle ' + p.poles.join(', ') : '');
+      a.info = p.name + (p.c2c.length ? ' · C2C : ' + p.c2c[0] : p.club.length ? ' · ' + p.club[0] : p.poles.length ? ' · pôle ' + p.poles.join(', ') : '');
       a.phase = a.phase || Math.random() * 6;
       keep[p.key] = a;
     });
@@ -470,7 +474,7 @@
   function mount(el, data) {
     if (!el) return;
     var M = model(data);
-    var key = JSON.stringify([M.xp, M.done, M.equipes, M.ideas, (data.poles || []).map(function (p) { return p.nom + (p.membres || []).join(); }), M.people.map(function (p) { return p.key + p.c2c.length + p.poles.length; })]);
+    var key = JSON.stringify([M.xp, M.done, M.equipes, M.ideas, (data.poles || []).map(function (p) { return p.nom + (p.membres || []).join(); }), M.people.map(function (p) { return p.key + p.c2c.length + p.club.length + p.poles.length; })]);
     el.innerHTML = '<svg class="w-svg" viewBox="40 28 720 470" role="img" aria-label="Le quartier OFFTRACK : la piste, les bâtiments des pôles et les bénévoles">' +
       '<g class="w-static">' + scene(data, M) + '</g><g class="w-people"></g><g class="w-labels">' + LABELS.join('') + '</g>' +
       '<g class="w-bubble" style="opacity:0"><rect y="-17" height="30" rx="15" fill="#fff"/><text y="4" fill="#000D28" font-family="AB, Archivo, sans-serif" font-size="17" text-anchor="middle"></text></g></svg>';
