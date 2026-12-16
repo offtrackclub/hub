@@ -369,9 +369,11 @@
   function rand(a, b) { return a + Math.random() * (b - a); }
   function pickIn(z) { return [rand(z[0], z[2]), rand(z[1], z[3])]; }
 
-  function buildActors(M, layer) {
+  function buildActors(M, layer, me) {
     var keep = {};
+    // 26 bonshommes au plus, les plus actifs d'abord, et toujours le sien
     var list = M.people.slice(0, 26);
+    M.people.slice(26).forEach(function (p) { if (me && p.key === norm(me)) list.push(p); });
     list.forEach(function (p, i) {
       var role = p.c2c.length ? 'run' : p.poles.length ? 'pole' : 'club';
       // plusieurs pôles : le bonhomme se balade devant l'un d'eux, tiré au sort à chaque visite
@@ -472,7 +474,7 @@
     });
   }) : null;
 
-  function mount(el, data) {
+  function mount(el, data, me) {
     if (!el) return;
     var M = model(data);
     var key = JSON.stringify([M.xp, M.done, M.equipes, M.ideas, (data.poles || []).map(function (p) { return p.nom + (p.membres || []).join(); }), M.people.map(function (p) { return p.key + p.c2c.length + p.club.length + p.poles.length; })]);
@@ -481,7 +483,7 @@
       '<g class="w-bubble" style="opacity:0"><rect y="-17" height="30" rx="15" fill="#fff"/><text y="4" fill="#000D28" font-family="AB, Archivo, sans-serif" font-size="17" text-anchor="middle"></text></g></svg>';
     root = el.querySelector('svg'); layer = root.querySelector('.w-people'); bubble = root.querySelector('.w-bubble');
     if (key !== lastKey) { seen = lastKey ? seen : {}; lastKey = key; }
-    buildActors(M, layer);
+    buildActors(M, layer, me ? canonical(data, me) : '');
     actors.forEach(function (a) { step(a, 0); });
     var sorted = actors.slice().sort(function (a, b) { return a.depth - b.depth; });
     sorted.forEach(function (a) { layer.appendChild(a.el); });

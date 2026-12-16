@@ -1067,7 +1067,7 @@
     var y = window.scrollY;
     app.innerHTML = html;
     var wEl = document.getElementById('world');
-    if (wEl && window.OTWorld) { try { window.OTWorld.mount(wEl, data); } catch (e) { wEl.style.display = 'none'; } }
+    if (wEl && window.OTWorld) { try { window.OTWorld.mount(wEl, data, (myProfile() || {}).prenom); } catch (e) { wEl.style.display = 'none'; } }
     if (keepScroll && lastRoute === key) window.scrollTo(0, y);
     else if (lastRoute !== key) { window.scrollTo(0, 0); if (lastRoute !== null) app.focus({ preventScroll: true }); }
     lastRoute = key;
